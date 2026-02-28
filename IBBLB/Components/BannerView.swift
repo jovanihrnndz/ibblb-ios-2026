@@ -20,7 +20,8 @@ struct BannerView: View {
         Image("churchBanner")
             .resizable()
             .scaledToFill()
-            .frame(maxWidth: .infinity, minHeight: bannerHeight, maxHeight: bannerHeight)
+            .frame(height: bannerHeight)
+            .frame(maxWidth: .infinity)
             .clipped()
             .overlay(
                 LinearGradient(
