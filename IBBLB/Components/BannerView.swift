@@ -17,24 +17,26 @@ struct BannerView: View {
     }
 
     var body: some View {
-        Image("churchBanner")
-            .resizable()
-            .scaledToFill()
-            .frame(height: bannerHeight)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .overlay(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.75), location: 0.0),
-                        .init(color: .black.opacity(0.75), location: 0.3),
-                        .init(color: .clear,               location: 0.6),
-                        .init(color: Color(.systemBackground), location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
+        GeometryReader { geometry in
+            Image("churchBanner")
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: bannerHeight)
+                .clipped()
+                .overlay(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.75), location: 0.0),
+                            .init(color: .black.opacity(0.75), location: 0.3),
+                            .init(color: .clear,               location: 0.6),
+                            .init(color: Color(.systemBackground), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 )
-            )
+        }
+        .frame(height: bannerHeight)
     }
 }
 
