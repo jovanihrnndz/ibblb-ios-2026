@@ -2,11 +2,14 @@
 import Combine
 #endif
 import Foundation
+import Observation
 
 // MARK: - Notification Names
 
 extension Notification.Name {
     static let openSermonFromNotification = Notification.Name("openSermonFromNotification")
+    static let openEventFromNotification = Notification.Name("openEventFromNotification")
+    static let openLivestreamFromNotification = Notification.Name("openLivestreamFromNotification")
 }
 
 // MARK: - iOS Implementation
@@ -18,20 +21,22 @@ import UIKit
 #endif
 
 @MainActor
-final class NotificationManager: ObservableObject {
+@Observable
+final class NotificationManager {
 
     static let shared = NotificationManager()
 
     private let tokenCacheKey = "registeredDeviceToken"
     private let optInKey = "sermonsNotificationsEnabled"
 
-    @Published var isOptedIn: Bool {
+    var isOptedIn: Bool {
         didSet {
             UserDefaults.standard.set(isOptedIn, forKey: optInKey)
         }
     }
 
-    @Published var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    var preferences: NotificationPreferences = NotificationPreferences.load()
 
     private init() {
         self.isOptedIn = UserDefaults.standard.bool(forKey: "sermonsNotificationsEnabled")
@@ -64,7 +69,9 @@ final class NotificationManager: ObservableObject {
             do {
                 let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
                 if granted {
+                    #if canImport(UIKit)
                     UIApplication.shared.registerForRemoteNotifications()
+                    #endif
                 }
             } catch {
                 #if DEBUG
@@ -72,7 +79,9 @@ final class NotificationManager: ObservableObject {
                 #endif
             }
         case .authorized, .provisional:
+            #if canImport(UIKit)
             UIApplication.shared.registerForRemoteNotifications()
+            #endif
         default:
             break
         }
@@ -90,13 +99,15 @@ final class NotificationManager: ObservableObject {
             return
         }
 
-        let token = tokenData.map { String(format: "%02.2hhx", $0) }.joined()
+        let token = tokenData.map { byte in
+            let hex = String(byte, radix: 16, uppercase: false)
+            return hex.count == 1 ? "0\(hex)" : hex
+        }.joined()
 
         let cached = UserDefaults.standard.string(forKey: tokenCacheKey)
+        // Always upsert if preferences may have changed
         guard token != cached else {
-            #if DEBUG
-            print("ℹ️ Device token unchanged — skipping upsert")
-            #endif
+            await syncPreferences()
             return
         }
 
@@ -107,9 +118,15 @@ final class NotificationManager: ObservableObject {
         request.setValue(APIConfig.supabaseAnonKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(APIConfig.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("resolution=ignore-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
 
-        let body: [String: String] = ["token": token, "platform": "ios"]
+        let body: [String: Any] = [
+            "token": token,
+            "platform": "ios",
+            "sermons_enabled": preferences.sermonsEnabled,
+            "events_enabled": preferences.eventsEnabled,
+            "livestream_enabled": preferences.livestreamEnabled
+        ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
@@ -118,17 +135,45 @@ final class NotificationManager: ObservableObject {
                (200...299).contains(httpResponse.statusCode) {
                 UserDefaults.standard.set(token, forKey: tokenCacheKey)
                 #if DEBUG
-                print("✅ Device token registered with Supabase")
-                #endif
-            } else {
-                #if DEBUG
-                let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-                print("⚠️ Device token upsert returned status \(code)")
+                print("✅ Device token registered with preferences")
                 #endif
             }
         } catch {
             #if DEBUG
             print("❌ Device token upsert failed: \(error.localizedDescription)")
+            #endif
+        }
+    }
+
+    func syncPreferences() async {
+        guard let token = UserDefaults.standard.string(forKey: tokenCacheKey) else { return }
+        preferences.save()
+
+        guard let url = URL(string: "\(APIConfig.supabaseURL)/rest/v1/device_tokens?token=eq.\(token)") else { return }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue(APIConfig.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(APIConfig.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let body: [String: Any] = [
+            "sermons_enabled": preferences.sermonsEnabled,
+            "events_enabled": preferences.eventsEnabled,
+            "livestream_enabled": preferences.livestreamEnabled
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            #if DEBUG
+            if let httpResponse = response as? HTTPURLResponse {
+                print(httpResponse.statusCode == 204 ? "✅ Preferences synced" : "⚠️ Preference sync status \(httpResponse.statusCode)")
+            }
+            #endif
+        } catch {
+            #if DEBUG
+            print("❌ Preference sync failed: \(error.localizedDescription)")
             #endif
         }
     }
@@ -148,6 +193,27 @@ final class NotificationManager: ObservableObject {
                 object: nil,
                 userInfo: ["sermon_id": sermonId]
             )
+        case "new_event":
+            guard let eventId = userInfo["event_id"] as? String else { return }
+            NotificationCenter.default.post(
+                name: .openEventFromNotification,
+                object: nil,
+                userInfo: ["event_id": eventId]
+            )
+        case "livestream_live":
+            guard let streamId = userInfo["stream_id"] as? String else { return }
+            NotificationCenter.default.post(
+                name: .openLivestreamFromNotification,
+                object: nil,
+                userInfo: ["stream_id": streamId]
+            )
+        case "livestream_reminder":
+            guard let streamId = userInfo["stream_id"] as? String else { return }
+            NotificationCenter.default.post(
+                name: .openLivestreamFromNotification,
+                object: nil,
+                userInfo: ["stream_id": streamId]
+            )
         default:
             break
         }
@@ -161,12 +227,13 @@ final class NotificationManager: ObservableObject {
 /// Android stub — Firebase Cloud Messaging replaces this in a future phase.
 /// Satisfies all callers at compile time; push notifications are a no-op until implemented.
 @MainActor
-final class NotificationManager: ObservableObject {
+@Observable
+final class NotificationManager {
 
     static let shared = NotificationManager()
 
-    @Published var isOptedIn: Bool = false
-    @Published var authorizationStatus: Int = 0  // Replaces UNAuthorizationStatus
+    var isOptedIn = false
+    var authorizationStatus: Int = 0  // Replaces UNAuthorizationStatus
 
     private init() {}
 
