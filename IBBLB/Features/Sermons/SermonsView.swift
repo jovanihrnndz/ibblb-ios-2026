@@ -6,15 +6,15 @@
 //
 
 import SwiftUI
-#if canImport(Combine)
-import Combine
-#endif
+import Observation
 
 struct SermonsView: View {
-    @ObservedObject var viewModel: SermonsViewModel
+    @Bindable var viewModel: SermonsViewModel
     @State private var selectedSermon: Sermon?
     @Binding var hideTabBar: Bool
     @Binding var notificationSermonId: String?
+    @State private var showNotificationSettings = false
+    @State private var notifPreferences = NotificationPreferences.load()
     #if canImport(UIKit)
     @Namespace private var animationNamespace
     #endif
@@ -117,7 +117,18 @@ struct SermonsView: View {
                 .padding(.top, useGridLayout ? 140 : 100) // Position below banner (140 on iPad, 100 on iPhone)
             }
             .ignoresSafeArea(edges: .top)
+            #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showNotificationSettings = true
+                    } label: {
+                        Image(systemName: "bell.badge")
+                    }
+                }
+            }
             .task {
                 // Load initial data only once
                 await viewModel.loadInitial()
@@ -131,6 +142,19 @@ struct SermonsView: View {
             .navigationDestination(item: $selectedSermon) { sermon in
                 SermonDetailView(sermon: sermon)
                     .onDisappear { hideTabBar = false }
+            }
+            .sheet(isPresented: $showNotificationSettings, onDismiss: {
+                Task { await NotificationManager.shared.syncPreferences() }
+            }) {
+                NavigationStack {
+                    NotificationPreferencesView(preferences: $notifPreferences)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Listo") { showNotificationSettings = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium])
             }
         }
     }
@@ -240,12 +264,12 @@ struct SermonsView: View {
                     await viewModel.refresh()
                 }
             }) {
-                Text("Retry")
-                    .fontWeight(.semibold)
-                    .foregroundColor(.white)
-                    .padding()
-                    .frame(maxWidth: 200)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text("Retry")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .padding()
+                        .frame(maxWidth: 200)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
     }
@@ -265,7 +289,7 @@ struct SermonsView: View {
             
             Text("Try searching for something else.")
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             
             // Clear search button - only show if there's search text
             if !viewModel.searchText.isEmpty {
@@ -295,7 +319,7 @@ extension Color {
 
 /// Isolated observer for AudioPlayerManager so SermonsView doesn't re-render on every audio tick.
 private struct ContinueListeningSection: View {
-    @ObservedObject private var audioManager = AudioPlayerManager.shared
+    private let audioManager = AudioPlayerManager.shared
     let sermons: [Sermon]
     let onCardTap: (Sermon) -> Void
 
