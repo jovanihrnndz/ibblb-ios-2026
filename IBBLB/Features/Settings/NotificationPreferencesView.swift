@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NotificationPreferencesView: View {
     @Binding var preferences: NotificationPreferences
-    let onConfirm: () -> Void
+    var onConfirm: (() -> Void)? = nil
     var showConfirmButton: Bool = false
 
     var body: some View {
@@ -21,7 +21,7 @@ struct NotificationPreferencesView: View {
             if showConfirmButton {
                 Section {
                     Button("Continuar") {
-                        onConfirm()
+                        onConfirm?()
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
