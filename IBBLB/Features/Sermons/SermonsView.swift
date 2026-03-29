@@ -14,7 +14,7 @@ struct SermonsView: View {
     @Binding var hideTabBar: Bool
     @Binding var notificationSermonId: String?
     @State private var showNotificationSettings = false
-    @State private var notifPreferences = NotificationPreferences.load()
+    private var notificationManager = NotificationManager.shared
     #if canImport(UIKit)
     @Namespace private var animationNamespace
     #endif
@@ -112,15 +112,17 @@ struct SermonsView: View {
                     UIKitSearchBar(text: $viewModel.searchText, placeholder: "Search sermons")
                         .padding(.vertical, isTV ? 16 : (useGridLayout ? 22 : 12))
 
-                    Button {
-                        showNotificationSettings = true
-                    } label: {
-                        Image(systemName: "bell.badge")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.primary)
+                    if !isTV {
+                        Button {
+                            showNotificationSettings = true
+                        } label: {
+                            Image(systemName: "bell.badge")
+                                .font(.system(size: 18))
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(.trailing, useGridLayout ? iPadHorizontalPadding : 16)
+                        .padding(.vertical, useGridLayout ? 22 : 12)
                     }
-                    .padding(.trailing, isTV ? 60 : (useGridLayout ? iPadHorizontalPadding : 16))
-                    .padding(.vertical, isTV ? 16 : (useGridLayout ? 22 : 12))
                 }
                 .padding(.leading, isTV ? 60 : (useGridLayout ? iPadHorizontalPadding : 16))
                 .frame(maxWidth: .infinity)
@@ -148,7 +150,7 @@ struct SermonsView: View {
                 Task { await NotificationManager.shared.syncPreferences() }
             }) {
                 NavigationStack {
-                    NotificationPreferencesView(preferences: $notifPreferences)
+                    NotificationPreferencesView(preferences: $notificationManager.preferences)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Listo") { showNotificationSettings = false }
