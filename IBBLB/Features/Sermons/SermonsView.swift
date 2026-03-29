@@ -108,11 +108,21 @@ struct SermonsView: View {
                 }
 
                 // Search bar overlaying content - content bleeds underneath
-                VStack(spacing: 0) {
+                HStack(spacing: 8) {
                     UIKitSearchBar(text: $viewModel.searchText, placeholder: "Search sermons")
-                        .padding(.horizontal, isTV ? 60 : (useGridLayout ? iPadHorizontalPadding : 16))
                         .padding(.vertical, isTV ? 16 : (useGridLayout ? 22 : 12))
+
+                    Button {
+                        showNotificationSettings = true
+                    } label: {
+                        Image(systemName: "bell.badge")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.primary)
+                    }
+                    .padding(.trailing, isTV ? 60 : (useGridLayout ? iPadHorizontalPadding : 16))
+                    .padding(.vertical, isTV ? 16 : (useGridLayout ? 22 : 12))
                 }
+                .padding(.leading, isTV ? 60 : (useGridLayout ? iPadHorizontalPadding : 16))
                 .frame(maxWidth: .infinity)
                 .padding(.top, useGridLayout ? 140 : 100) // Position below banner (140 on iPad, 100 on iPhone)
             }
@@ -120,15 +130,6 @@ struct SermonsView: View {
             #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showNotificationSettings = true
-                    } label: {
-                        Image(systemName: "bell.badge")
-                    }
-                }
-            }
             .task {
                 // Load initial data only once
                 await viewModel.loadInitial()
