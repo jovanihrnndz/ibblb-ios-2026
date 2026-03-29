@@ -16,7 +16,7 @@ struct SermonDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private let outlineService = SanityOutlineService()
-    @ObservedObject private var audioManager = AudioPlayerManager.shared
+    private let audioManager = AudioPlayerManager.shared
 
     /// Video height scales with size class or fills split pane width
     private var videoHeight: CGFloat {
@@ -133,9 +133,12 @@ struct SermonDetailView: View {
                 }
             }
         }
+        .ignoresSafeArea(edges: .top)
         .background(Color(.systemBackground))
+        #if !os(macOS)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        #endif
         .enableSwipeBack()
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -146,7 +149,7 @@ struct SermonDetailView: View {
             await loadOutline()
         }
         .onDisappear {
-            AudioPlayerManager.shared.setVideoPlaying(false)
+            audioManager.setVideoPlaying(false)
         }
     }
 
@@ -157,11 +160,11 @@ struct SermonDetailView: View {
         if let rawVideoId = sermon.youtubeVideoId,
            let videoId = YouTubeVideoIDExtractor.extractVideoID(from: rawVideoId) {
             YouTubePlayerView(videoID: videoId, onPlayingStateChanged: { isPlaying in
-                AudioPlayerManager.shared.setVideoPlaying(isPlaying)
+                audioManager.setVideoPlaying(isPlaying)
             })
-                .aspectRatio(16/9, contentMode: .fit)
+                .aspectRatio(16.0 / 9.0, contentMode: ContentMode.fit)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: CGFloat.infinity)
                 .frame(height: videoHeight)
                 .id(videoId)
         }
