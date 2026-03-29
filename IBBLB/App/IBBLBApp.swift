@@ -8,9 +8,6 @@ struct IBBLBApp: App {
     var body: some Scene {
         WindowGroup {
             AdaptiveRootView()
-                .task {
-                    await NotificationManager.shared.requestPermission()
-                }
         }
     }
 }

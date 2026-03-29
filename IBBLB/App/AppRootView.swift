@@ -13,7 +13,9 @@ struct AppRootView: View {
     @State private var showSplash = true
     @State private var showNowPlaying = false
     @State private var notificationSermonId: String?
-    @StateObject private var sermonsViewModel = SermonsViewModel()
+    @State private var sermonsViewModel = SermonsViewModel()
+    @State private var showNotificationPrompt = false
+    @State private var notifPreferences = NotificationPreferences.load()
 
     var body: some View {
         #if canImport(UIKit)
@@ -23,6 +25,9 @@ struct AppRootView: View {
                     .task {
                         if NotificationManager.shared.isOptedIn {
                             await NotificationManager.shared.requestPermission()
+                        } else if !NotificationPreferences.hasSeenPrompt {
+                            try? await Task.sleep(nanoseconds: 800_000_000)
+                            showNotificationPrompt = true
                         }
                     }
 
@@ -35,6 +40,38 @@ struct AppRootView: View {
                 NowPlayingView(audioManager: AudioPlayerManager.shared)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.hidden)
+            }
+            .sheet(isPresented: $showNotificationPrompt) {
+                NavigationStack {
+                    NotificationPreferencesView(
+                        preferences: $notifPreferences,
+                        onConfirm: {
+                            notifPreferences.save()
+                            NotificationManager.shared.preferences = notifPreferences
+                            showNotificationPrompt = false
+                            NotificationPreferences.hasSeenPrompt = true
+                            Task {
+                                await NotificationManager.shared.optIn()
+                            }
+                        },
+                        showConfirmButton: true
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Ahora no") {
+                                showNotificationPrompt = false
+                                NotificationPreferences.hasSeenPrompt = true
+                            }
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openLivestreamFromNotification)) { _ in
+                selectedTab = .live
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openEventFromNotification)) { _ in
+                selectedTab = .events
             }
             .onReceive(NotificationCenter.default.publisher(for: .openSermonFromNotification)) { notification in
                 guard let id = notification.userInfo?["sermon_id"] as? String else { return }
@@ -49,29 +86,39 @@ struct AppRootView: View {
     private var mainContent: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
+                #if os(macOS)
                 SermonsView(viewModel: sermonsViewModel, hideTabBar: $hideTabBar, notificationSermonId: $notificationSermonId)
-                    .tabItem {
-                        Label("Sermons", systemImage: "book")
-                    }
+                    .tabItem { Label("Sermons", systemImage: "book") }
                     .tag(AppTab.sermons)
 
                 LiveView()
-                    .tabItem {
-                        Label("Live", systemImage: "tv")
-                    }
+                    .tabItem { Label("Live", systemImage: "tv") }
                     .tag(AppTab.live)
 
                 EventsView()
-                    .tabItem {
-                        Label("Events", systemImage: "calendar")
-                    }
+                    .tabItem { Label("Events", systemImage: "calendar") }
                     .tag(AppTab.events)
 
                 GivingView()
-                    .tabItem {
-                        Label("Giving", systemImage: "heart")
-                    }
+                    .tabItem { Label("Giving", systemImage: "heart") }
                     .tag(AppTab.giving)
+                #else
+                Tab("Sermons", systemImage: "book", value: .sermons) {
+                    SermonsView(viewModel: sermonsViewModel, hideTabBar: $hideTabBar, notificationSermonId: $notificationSermonId)
+                }
+
+                Tab("Live", systemImage: "tv", value: .live) {
+                    LiveView()
+                }
+
+                Tab("Events", systemImage: "calendar", value: .events) {
+                    EventsView()
+                }
+
+                Tab("Giving", systemImage: "heart", value: .giving) {
+                    GivingView()
+                }
+                #endif
             }
 
             // Mini player overlay - isolated in its own observing view
@@ -84,7 +131,7 @@ struct AppRootView: View {
 /// Isolates AudioPlayerManager observation to prevent parent (AppRootView) from re-rendering
 /// on every currentTime update (every 0.5s). Only this subtree re-renders on audio state changes.
 private struct MiniPlayerContainer: View {
-    @ObservedObject private var audioManager = AudioPlayerManager.shared
+    private let audioManager = AudioPlayerManager.shared
     @Binding var showNowPlaying: Bool
 
     var body: some View {
