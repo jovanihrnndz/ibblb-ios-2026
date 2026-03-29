@@ -147,7 +147,6 @@ final class NotificationManager {
 
     func syncPreferences() async {
         guard let token = UserDefaults.standard.string(forKey: tokenCacheKey) else { return }
-        preferences.save()
 
         guard let url = URL(string: "\(APIConfig.supabaseURL)/rest/v1/device_tokens?token=eq.\(token)") else { return }
 
@@ -166,11 +165,18 @@ final class NotificationManager {
 
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
-            #if DEBUG
-            if let httpResponse = response as? HTTPURLResponse {
-                print(httpResponse.statusCode == 204 ? "✅ Preferences synced" : "⚠️ Preference sync status \(httpResponse.statusCode)")
+            if let httpResponse = response as? HTTPURLResponse,
+               (200...299).contains(httpResponse.statusCode) {
+                preferences.save()
+                #if DEBUG
+                print("✅ Preferences synced")
+                #endif
+            } else {
+                #if DEBUG
+                let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                print("⚠️ Preference sync status \(code)")
+                #endif
             }
-            #endif
         } catch {
             #if DEBUG
             print("❌ Preference sync failed: \(error.localizedDescription)")
@@ -242,6 +248,7 @@ final class NotificationManager {
     func optOut() { isOptedIn = false }
     func requestPermission() async {}
     func registerDeviceToken(_ tokenData: Data) async {}
+    func syncPreferences() async {}
     func handleNotificationTap(userInfo: [AnyHashable: Any]) {}
 }
 
