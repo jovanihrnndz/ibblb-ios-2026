@@ -4,17 +4,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // Types
 // ---------------------------------------------------------------------------
 
-interface WebhookPayload {
-  type: "INSERT" | "UPDATE" | "DELETE";
-  table: string;
-  schema: string;
-  record: {
-    id: string;
-    title: string;
-    speaker: string;
-    [key: string]: unknown;
-  };
-  old_record: unknown;
+interface RequestBody {
+  id: string;
+  title: string;
+  speaker?: string;
 }
 
 interface DeviceToken {
@@ -31,14 +24,12 @@ interface ApnsResult {
 // APNs JWT (ES256, no external dependencies — Deno crypto.subtle)
 // ---------------------------------------------------------------------------
 
-/** Convert a Base64URL string to a Uint8Array. */
 function base64UrlToBytes(base64url: string): Uint8Array {
   const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64.padEnd(base64.length + (4 - (base64.length % 4)) % 4, "=");
   return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 }
 
-/** Encode a Uint8Array to Base64URL (no padding). */
 function bytesToBase64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
@@ -46,10 +37,6 @@ function bytesToBase64Url(bytes: Uint8Array): string {
     .replace(/=/g, "");
 }
 
-/**
- * Strip the PEM headers/footers and whitespace from a .p8 private key,
- * then decode the PKCS#8 DER bytes.
- */
 function pemToDer(pem: string): Uint8Array {
   const stripped = pem
     .replace(/-----BEGIN PRIVATE KEY-----/, "")
@@ -58,7 +45,6 @@ function pemToDer(pem: string): Uint8Array {
   return base64UrlToBytes(stripped.replace(/\+/g, "-").replace(/\//g, "_"));
 }
 
-/** Generate a signed APNs JWT valid for one hour. */
 async function generateApnsJwt(
   keyP8: string,
   keyId: string,
@@ -148,25 +134,22 @@ async function sendApnsNotification(
 
 Deno.serve(async (req: Request): Promise<Response> => {
   try {
-    // Only accept POST
     if (req.method !== "POST") {
       return new Response("Method Not Allowed", { status: 405 });
     }
 
-    // Parse the webhook payload
-    const payload = (await req.json()) as WebhookPayload;
+    const body = (await req.json()) as RequestBody;
+    const { id: sermonId, title, speaker } = body;
 
-    if (payload.type !== "INSERT" || !payload.record) {
+    if (!sermonId || !title) {
       return new Response(
-        JSON.stringify({ skipped: true, reason: "not an INSERT" }),
-        { status: 200, headers: { "content-type": "application/json" } }
+        JSON.stringify({ error: "Missing required fields: id, title" }),
+        { status: 400, headers: { "content-type": "application/json" } }
       );
     }
 
-    const { id: sermonId, title, speaker } = payload.record;
     const notificationBody = speaker ? `${title} — ${speaker}` : title;
 
-    // Load secrets from environment
     const apnsKey = Deno.env.get("APNS_KEY");
     const apnsKeyId = Deno.env.get("APNS_KEY_ID");
     const apnsTeamId = Deno.env.get("APNS_TEAM_ID");
@@ -182,12 +165,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       );
     }
 
-    // Fetch all iOS device tokens using service_role (bypasses RLS)
     const supabase = createClient(supabaseUrl, serviceRoleKey);
     const { data: rows, error: dbError } = await supabase
       .from("device_tokens")
       .select("token")
-      .eq("platform", "ios");
+      .eq("platform", "ios")
+      .eq("sermons_enabled", true);
 
     if (dbError) {
       console.error("Failed to fetch device tokens:", dbError.message);
@@ -205,24 +188,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
       );
     }
 
-    // Generate APNs JWT once for all sends
     const jwt = await generateApnsJwt(apnsKey, apnsKeyId, apnsTeamId);
 
-    // Send to all devices concurrently
     const results = await Promise.all(
       tokens.map((row) =>
         sendApnsNotification(
           row.token,
           jwt,
           apnsBundleId,
-          "New Sermon",
+          "Nuevo Sermón",
           notificationBody,
           sermonId
         )
       )
     );
 
-    // Clean up stale tokens (410 Gone or BadDeviceToken)
     const staleTokens = results
       .filter((r) => r.status === 410 || r.reason === "BadDeviceToken")
       .map((r) => r.token);
@@ -241,7 +221,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const sent = results.filter((r) => r.status === 200).length;
-    console.log(`Sent ${sent}/${tokens.length} notifications for sermon "${title}"`);
+    console.log(`Sent ${sent}/${tokens.length} sermon notifications for "${title}"`);
 
     return new Response(
       JSON.stringify({ sent, total: tokens.length }),
