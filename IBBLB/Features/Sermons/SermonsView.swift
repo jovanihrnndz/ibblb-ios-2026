@@ -14,7 +14,7 @@ struct SermonsView: View {
     @Binding var hideTabBar: Bool
     @Binding var notificationSermonId: String?
     @State private var showNotificationSettings = false
-    private var notificationManager = NotificationManager.shared
+    @Bindable private var notificationManager = NotificationManager.shared
     #if canImport(UIKit)
     @Namespace private var animationNamespace
     #endif
