@@ -26,6 +26,58 @@ struct SavedPlaybackInfo: Equatable {
     }
 }
 
+// MARK: - Resume Listening Store
+
+/// Handles persistence of playback position and metadata to UserDefaults.
+/// Extracted for independent testability — no AVPlayer or UIKit dependency.
+struct ResumeListeningStore {
+    enum Keys {
+        static let audioURL = "AudioPlayerManager.lastPlayedAudioURL"
+        static let time = "AudioPlayerManager.lastPlaybackTime"
+        static let title = "AudioPlayerManager.lastPlayedTitle"
+        static let thumbnailURL = "AudioPlayerManager.lastPlayedThumbnailURL"
+    }
+
+    func save(track: AudioTrackInfo, time: TimeInterval) {
+        UserDefaults.standard.set(track.audioURL.absoluteString, forKey: Keys.audioURL)
+        UserDefaults.standard.set(time, forKey: Keys.time)
+        UserDefaults.standard.set(track.title, forKey: Keys.title)
+        if let artworkURL = track.artworkURL {
+            UserDefaults.standard.set(artworkURL.absoluteString, forKey: Keys.thumbnailURL)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Keys.thumbnailURL)
+        }
+    }
+
+    func load(for url: URL) -> TimeInterval? {
+        guard let savedURLString = UserDefaults.standard.string(forKey: Keys.audioURL),
+              savedURLString == url.absoluteString else { return nil }
+        let savedTime = UserDefaults.standard.double(forKey: Keys.time)
+        guard savedTime > 0 && savedTime.isFinite else { return nil }
+        return savedTime
+    }
+
+    func clear() {
+        UserDefaults.standard.removeObject(forKey: Keys.audioURL)
+        UserDefaults.standard.removeObject(forKey: Keys.time)
+        UserDefaults.standard.removeObject(forKey: Keys.title)
+        UserDefaults.standard.removeObject(forKey: Keys.thumbnailURL)
+    }
+
+    func savedInfo() -> SavedPlaybackInfo? {
+        guard let savedURLString = UserDefaults.standard.string(forKey: Keys.audioURL),
+              !savedURLString.isEmpty else { return nil }
+        let savedTime = UserDefaults.standard.double(forKey: Keys.time)
+        guard savedTime > 0 && savedTime.isFinite else { return nil }
+        return SavedPlaybackInfo(
+            audioURL: savedURLString,
+            time: savedTime,
+            title: UserDefaults.standard.string(forKey: Keys.title),
+            thumbnailURL: UserDefaults.standard.string(forKey: Keys.thumbnailURL)
+        )
+    }
+}
+
 // MARK: - iOS Implementation
 
 #if canImport(AVFoundation)
@@ -85,42 +137,14 @@ final class AudioPlayerManager: ObservableObject {
     private var cachedArtwork: MPMediaItemArtwork?
     private var lastSaveTime: TimeInterval = 0
     private var hasClearedOnFinish = false
-
-    // MARK: - UserDefaults Keys
-
-    private enum UserDefaultsKeys {
-        static let lastPlayedAudioURL = "AudioPlayerManager.lastPlayedAudioURL"
-        static let lastPlaybackTime = "AudioPlayerManager.lastPlaybackTime"
-        // New keys for extended payload (added for offline resilience)
-        static let lastPlayedTitle = "AudioPlayerManager.lastPlayedTitle"
-        static let lastPlayedThumbnailURL = "AudioPlayerManager.lastPlayedThumbnailURL"
-    }
+    private let resumeStore = ResumeListeningStore()
 
     // MARK: - Resume Listening Access
 
     /// Returns the saved playback info if available
     /// Backward compatible: returns nil for title/thumbnailURL if saved with old format
     func getSavedPlaybackInfo() -> SavedPlaybackInfo? {
-        guard let savedURLString = UserDefaults.standard.string(forKey: UserDefaultsKeys.lastPlayedAudioURL),
-              !savedURLString.isEmpty else {
-            return nil
-        }
-
-        let savedTime = UserDefaults.standard.double(forKey: UserDefaultsKeys.lastPlaybackTime)
-        guard savedTime > 0 && savedTime.isFinite else {
-            return nil
-        }
-
-        // Load extended metadata (may be nil for legacy payloads)
-        let savedTitle = UserDefaults.standard.string(forKey: UserDefaultsKeys.lastPlayedTitle)
-        let savedThumbnailURL = UserDefaults.standard.string(forKey: UserDefaultsKeys.lastPlayedThumbnailURL)
-
-        return SavedPlaybackInfo(
-            audioURL: savedURLString,
-            time: savedTime,
-            title: savedTitle,
-            thumbnailURL: savedThumbnailURL
-        )
+        resumeStore.savedInfo()
     }
 
     /// Finds the sermon that matches the saved playback URL from the provided list
@@ -271,39 +295,15 @@ final class AudioPlayerManager: ObservableObject {
 
     private func savePlaybackPosition() {
         guard let track = currentTrack else { return }
-
-        // Save core playback info
-        UserDefaults.standard.set(track.audioURL.absoluteString, forKey: UserDefaultsKeys.lastPlayedAudioURL)
-        UserDefaults.standard.set(currentTime, forKey: UserDefaultsKeys.lastPlaybackTime)
-
-        // Save extended metadata for offline resilience
-        UserDefaults.standard.set(track.title, forKey: UserDefaultsKeys.lastPlayedTitle)
-        if let artworkURL = track.artworkURL {
-            UserDefaults.standard.set(artworkURL.absoluteString, forKey: UserDefaultsKeys.lastPlayedThumbnailURL)
-        } else {
-            UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastPlayedThumbnailURL)
-        }
+        resumeStore.save(track: track, time: currentTime)
     }
 
     private func loadPlaybackPosition(for url: URL) -> TimeInterval? {
-        guard let savedURLString = UserDefaults.standard.string(forKey: UserDefaultsKeys.lastPlayedAudioURL),
-              savedURLString == url.absoluteString else {
-            return nil
-        }
-
-        let savedTime = UserDefaults.standard.double(forKey: UserDefaultsKeys.lastPlaybackTime)
-        guard savedTime > 0 && savedTime.isFinite else {
-            return nil
-        }
-
-        return savedTime
+        resumeStore.load(for: url)
     }
 
     private func clearPlaybackPosition() {
-        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastPlayedAudioURL)
-        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastPlaybackTime)
-        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastPlayedTitle)
-        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastPlayedThumbnailURL)
+        resumeStore.clear()
     }
 
     private func setupBackgroundNotifications() {

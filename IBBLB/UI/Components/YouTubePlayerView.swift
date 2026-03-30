@@ -129,6 +129,14 @@ struct YouTubePlayerView: UIViewRepresentable {
     }
 
     private func load(videoID: String, into webView: WKWebView) {
+        // SECURITY: YouTube video IDs are 6–20 alphanumeric chars, hyphens, or underscores.
+        // Reject anything else before it can be interpolated into HTML/URL.
+        guard videoID.range(of: #"^[a-zA-Z0-9_\-]{6,20}$"#, options: .regularExpression) != nil else {
+            #if DEBUG
+            print("⚠️ YouTubePlayerView: Blocked invalid video ID: '\(videoID)'")
+            #endif
+            return
+        }
         #if DEBUG
         print("📺 Loading YouTube video: '\(videoID)'")
         #endif

@@ -15,6 +15,7 @@ struct MobileAPIService {
         let forbidden = ["*", ".", ",", "{", "}", "[", "]", "(", ")", "=", "&", "|", "<", ">", ";", ":", "'", "\"", "\\"]
         var sanitized = search
         forbidden.forEach { sanitized = sanitized.replacingOccurrences(of: $0, with: "") }
+        sanitized = String(sanitized.prefix(100))
         return sanitized.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
