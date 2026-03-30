@@ -22,7 +22,7 @@ struct LiveView: View {
                     .frame(maxWidth: .infinity)
 
                 ZStack {
-                    Color.white
+                    Color(.systemBackground)
                         .ignoresSafeArea()
 
                     if viewModel.isLoading && viewModel.status == nil {
@@ -105,7 +105,7 @@ struct LiveView: View {
                 Text("Únete a nosotros para servicios de adoración en vivo")
                     .font(.system(size: 22, weight: .bold))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
 
@@ -116,7 +116,7 @@ struct LiveView: View {
                         Text(status.state == .live ? "En Vivo" : "Próximo Servicio")
                             .font(.headline)
                             .fontWeight(.bold)
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.primary)
 
                         if status.state == .live,
                            let rawVideoId = status.event?.youtubeVideoId,
@@ -124,6 +124,10 @@ struct LiveView: View {
                             YouTubePlayerView(videoID: videoId)
                                 .aspectRatio(16/9, contentMode: .fit)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(alignment: .topLeading) {
+                                    LiveBadgeView()
+                                        .padding(12)
+                                }
                         } else if status.state == .upcoming, status.event != nil {
                             WebStyleCountdownCard(status: status, viewModel: viewModel, darkColor: webDarkColor)
                         } else {
@@ -138,7 +142,7 @@ struct LiveView: View {
                             Text("Servicio Anterior")
                                 .font(.headline)
                                 .fontWeight(.bold)
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.primary)
 
                             PreviousServiceVideoCard(event: lastEvent)
                         }
@@ -164,10 +168,10 @@ struct LiveView: View {
             VStack(spacing: 32) {
                 // 1. Header & Main Hero (Countdown or Live Stream)
                 VStack(spacing: 24) {
-                    Text("Únete a nosotros para\nservicios en vivo")
+                    Text(status.state == .live ? "¡Estamos en Vivo!" : "Únete a nosotros para\nservicios en vivo")
                         .font(.system(size: 24, weight: .bold))
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 20)
 
                     if status.state == .live,
@@ -177,6 +181,10 @@ struct LiveView: View {
                             .aspectRatio(16/9, contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .frame(maxWidth: .infinity)
+                            .overlay(alignment: .topLeading) {
+                                LiveBadgeView()
+                                    .padding(12)
+                            }
                             .padding(.horizontal)
                     } else if status.state == .upcoming, status.event != nil {
                         WebStyleCountdownCard(status: status, viewModel: viewModel, darkColor: webDarkColor)
@@ -193,7 +201,7 @@ struct LiveView: View {
                         Text("Servicio Anterior")
                             .font(.title3)
                             .fontWeight(.bold)
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.primary)
 
                         PreviousServiceVideoCard(event: lastEvent)
                     }
@@ -261,13 +269,13 @@ struct WebStyleCountdownCard: View {
                     }
                     .font(.subheadline)
                     .fontWeight(.bold)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.primary)
                 }
             }
             .padding(.vertical, 32)
             .padding(.horizontal, 16)
         }
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Color.black.opacity(0.08), radius: 15, x: 0, y: 5)
     }
 
@@ -360,7 +368,7 @@ struct NoUpcomingServiceCard: View {
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Color.black.opacity(0.08), radius: 15, x: 0, y: 5)
     }
 }
@@ -379,7 +387,7 @@ struct ServiceTimesCard: View {
 
             Text("Horarios de Servicio")
                 .font(.headline)
-                .foregroundStyle(.black)
+                .foregroundStyle(.primary)
 
             VStack(alignment: .leading, spacing: 12) {
                 serviceLine(day: "Jueves", time: "7:30 PM", label: "Estudio Bíblico")
@@ -389,7 +397,7 @@ struct ServiceTimesCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
     }
 
@@ -399,7 +407,7 @@ struct ServiceTimesCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(day) \(time)")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.primary)
                 Text(label)
                     .font(.system(size: 13))
                     .foregroundStyle(.gray)
@@ -434,6 +442,32 @@ struct ElevationErrorView: View {
             }
             .buttonStyle(.bordered)
         }
+    }
+}
+
+// MARK: - Live Badge
+
+struct LiveBadgeView: View {
+    @State private var pulsing = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color.white)
+                .frame(width: 7, height: 7)
+                .scaleEffect(pulsing ? 1.4 : 1.0)
+                .opacity(pulsing ? 1.0 : 0.6)
+                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulsing)
+                .onAppear { pulsing = true }
+
+            Text("EN VIVO")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .tracking(0.5)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.red, in: Capsule())
     }
 }
 

@@ -135,7 +135,7 @@ struct ServiceInfoCardView: View {
             }
         }
         .padding(20)
-        .background(Color(.systemBackground))
+        .background(Color(.secondarySystemBackground))
         .cornerRadius(16)
         .overlay(
             RoundedRectangle(cornerRadius: 16)
