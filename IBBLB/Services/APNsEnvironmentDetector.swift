@@ -7,7 +7,7 @@ enum APNsEnvironment: String {
 
 enum APNsEnvironmentDetector {
 
-    static func detect() -> APNsEnvironment {
+    static let environment: APNsEnvironment = {
         #if targetEnvironment(simulator)
         return .development
         #else
@@ -17,11 +17,14 @@ enum APNsEnvironmentDetector {
               let entitlements = profile["Entitlements"] as? [String: Any],
               let aps = entitlements["aps-environment"] as? String
         else {
+            #if DEBUG
+            print("⚠️ APNsEnvironmentDetector: could not read aps-environment, defaulting to production")
+            #endif
             return .production
         }
         return aps == "development" ? .development : .production
         #endif
-    }
+    }()
 
     private static func parseProfile(data: Data) -> [String: Any]? {
         guard let start = data.range(of: Data("<?xml".utf8)),
