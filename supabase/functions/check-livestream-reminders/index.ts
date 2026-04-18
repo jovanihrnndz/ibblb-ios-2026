@@ -3,6 +3,7 @@ import {
   DeviceTokenRow,
   generateApnsJwt,
   isStaleResult,
+  isWrongEnvironmentResult,
   readApnsEnv,
   sendApnsNotification,
 } from "../_shared/apns.ts";
@@ -79,6 +80,8 @@ Deno.serve(async (_req: Request): Promise<Response> => {
 
     const jwt = await generateApnsJwt(env.apnsKey, env.apnsKeyId, env.apnsTeamId);
     let totalReminded = 0;
+    const allStaleTokens = new Set<string>();
+    const allWrongEnvTokens = new Set<string>();
 
     for (const stream of upcomingStreams) {
       const results = await Promise.all(
@@ -104,24 +107,38 @@ Deno.serve(async (_req: Request): Promise<Response> => {
         console.error(`Failed to mark reminder_sent for stream ${stream.id}:`, updateError.message);
       }
 
-      // Clean up stale tokens
-      const staleTokens = results.filter(isStaleResult).map((r) => r.token);
-      if (staleTokens.length > 0) {
-        const { error: deleteError } = await supabase
-          .from("device_tokens")
-          .delete()
-          .in("token", staleTokens);
-
-        if (deleteError) {
-          console.error("Failed to delete stale tokens:", deleteError.message);
-        } else {
-          console.log(`Deleted ${staleTokens.length} stale token(s)`);
-        }
-      }
+      results.filter(isStaleResult).forEach((r) => allStaleTokens.add(r.token));
+      results.filter(isWrongEnvironmentResult).forEach((r) => allWrongEnvTokens.add(r.token));
 
       const sent = results.filter((r) => r.status === 200).length;
       console.log(`Sent ${sent}/${tokens.length} reminders for "${stream.title}"`);
       totalReminded += 1;
+    }
+
+    // Single deduplicated stale token cleanup across all streams
+    if (allStaleTokens.size > 0) {
+      const { error: deleteError } = await supabase
+        .from("device_tokens")
+        .delete()
+        .in("token", [...allStaleTokens]);
+      if (deleteError) {
+        console.error("Failed to delete stale tokens:", deleteError.message);
+      } else {
+        console.log(`Deleted ${allStaleTokens.size} stale token(s)`);
+      }
+    }
+
+    // Flip apns_environment for wrong-environment tokens instead of deleting them
+    if (allWrongEnvTokens.size > 0) {
+      for (const token of allWrongEnvTokens) {
+        const currentRow = tokens.find((t) => t.token === token);
+        const flippedEnv = currentRow?.apns_environment === "production" ? "development" : "production";
+        await supabase
+          .from("device_tokens")
+          .update({ apns_environment: flippedEnv })
+          .eq("token", token);
+      }
+      console.log(`Flipped apns_environment for ${allWrongEnvTokens.size} token(s)`);
     }
 
     return new Response(

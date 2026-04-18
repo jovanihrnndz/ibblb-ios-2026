@@ -3,6 +3,7 @@ import {
   DeviceTokenRow,
   generateApnsJwt,
   isStaleResult,
+  isWrongEnvironmentResult,
   readApnsEnv,
   sendApnsNotification,
 } from "../_shared/apns.ts";
@@ -82,6 +83,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       } else {
         console.log(`Deleted ${staleTokens.length} stale token(s)`);
       }
+    }
+
+    const wrongEnvTokens = results.filter(isWrongEnvironmentResult).map((r) => r.token);
+    if (wrongEnvTokens.length > 0) {
+      for (const token of wrongEnvTokens) {
+        const currentRow = tokens.find((t) => t.token === token);
+        const flippedEnv = currentRow?.apns_environment === "production" ? "development" : "production";
+        await supabase
+          .from("device_tokens")
+          .update({ apns_environment: flippedEnv })
+          .eq("token", token);
+      }
+      console.log(`Flipped apns_environment for ${wrongEnvTokens.length} token(s)`);
     }
 
     const sent = results.filter((r) => r.status === 200).length;

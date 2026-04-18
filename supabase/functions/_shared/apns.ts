@@ -70,7 +70,6 @@ const APNS_HOST: Record<ApnsEnvironment, string> = {
 
 const STALE_REASONS = new Set([
   "BadDeviceToken",
-  "BadEnvironmentKeyInToken",
   "Unregistered",
   "DeviceTokenNotForTopic",
 ]);
@@ -166,6 +165,15 @@ export async function sendApnsNotification(
  */
 export function isStaleResult(r: ApnsResult): boolean {
   return r.status === 410 || (r.reason !== undefined && STALE_REASONS.has(r.reason));
+}
+
+/**
+ * Returns true when the token is valid but was registered against the wrong
+ * APNs environment. The correct action is to flip apns_environment in the
+ * database rather than delete the token.
+ */
+export function isWrongEnvironmentResult(r: ApnsResult): boolean {
+  return r.reason === "BadEnvironmentKeyInToken";
 }
 
 /**
