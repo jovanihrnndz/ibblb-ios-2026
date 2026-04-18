@@ -204,7 +204,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
 
     const staleTokens = results
-      .filter((r) => r.status === 410 || r.reason === "BadDeviceToken")
+      .filter((r) => r.status === 410 || r.reason === "BadDeviceToken" || r.reason === "BadEnvironmentKeyInToken")
       .map((r) => r.token);
 
     if (staleTokens.length > 0) {
