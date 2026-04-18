@@ -18,6 +18,7 @@ final class SermonsViewModel {
 
     @ObservationIgnored private let apiService: MobileAPIService
     @ObservationIgnored private let limit = 10
+    @ObservationIgnored private let maxCachedSermons = 300
     @ObservationIgnored private var currentOffset = 0
     @ObservationIgnored private var hasMore = true
     @ObservationIgnored private var hasLoadedInitial = false
@@ -92,6 +93,10 @@ final class SermonsViewModel {
 
                 if isLoadMore {
                     self.sermons.append(contentsOf: fetchedSermons)
+                    if self.sermons.count > maxCachedSermons {
+                        self.sermons = Array(self.sermons.suffix(maxCachedSermons))
+                        self.currentOffset = self.sermons.count
+                    }
                     self.updateSearchSuggestions()
                 } else {
                     self.sermons = fetchedSermons
