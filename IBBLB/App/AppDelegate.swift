@@ -9,6 +9,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        URLCache.shared = URLCache(
+            memoryCapacity: 30_000_000,
+            diskCapacity: 150_000_000,
+            diskPath: "ibblb-image-cache"
+        )
+        #if DEBUG
+        URLProtocol.registerClass(NetworkLoggingProtocol.self)
+        CDPServer.shared.start()
+        CDPNetworkDomain.shared.start()
+        #endif
         return true
     }
 
