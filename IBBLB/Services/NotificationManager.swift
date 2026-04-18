@@ -42,6 +42,17 @@ final class NotificationManager {
         self.isOptedIn = UserDefaults.standard.bool(forKey: "sermonsNotificationsEnabled")
     }
 
+    private let networkSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache.shared
+        config.requestCachePolicy = .useProtocolCachePolicy
+        #if canImport(CryptoKit)
+        return URLSession(configuration: config, delegate: CertificatePinningDelegate(), delegateQueue: nil)
+        #else
+        return URLSession(configuration: config)
+        #endif
+    }()
+
     // MARK: - Permission
 
     func refreshAuthorizationStatus() async {
@@ -130,7 +141,7 @@ final class NotificationManager {
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (_, response) = try await networkSession.data(for: request)
             if let httpResponse = response as? HTTPURLResponse,
                (200...299).contains(httpResponse.statusCode) {
                 UserDefaults.standard.set(token, forKey: tokenCacheKey)
@@ -164,7 +175,7 @@ final class NotificationManager {
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (_, response) = try await networkSession.data(for: request)
             if let httpResponse = response as? HTTPURLResponse,
                (200...299).contains(httpResponse.statusCode) {
                 preferences.save()
