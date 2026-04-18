@@ -194,5 +194,12 @@ export function readApnsEnv(): ApnsEnv | null {
     return null;
   }
 
-  return { apnsKey, apnsKeyId, apnsTeamId, apnsBundleId, supabaseUrl, serviceRoleKey };
+  return {
+    apnsKey: apnsKey!,
+    apnsKeyId: apnsKeyId!,
+    apnsTeamId: apnsTeamId!,
+    apnsBundleId: apnsBundleId!,
+    supabaseUrl: supabaseUrl!,
+    serviceRoleKey: serviceRoleKey!,
+  };
 }
