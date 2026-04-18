@@ -134,6 +134,7 @@ final class NotificationManager {
         let body: [String: Any] = [
             "token": token,
             "platform": "ios",
+            "apns_environment": APNsEnvironmentDetector.detect().rawValue,
             "sermons_enabled": preferences.sermonsEnabled,
             "events_enabled": preferences.eventsEnabled,
             "livestream_enabled": preferences.livestreamEnabled
@@ -168,6 +169,7 @@ final class NotificationManager {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let body: [String: Any] = [
+            "apns_environment": APNsEnvironmentDetector.detect().rawValue,
             "sermons_enabled": preferences.sermonsEnabled,
             "events_enabled": preferences.eventsEnabled,
             "livestream_enabled": preferences.livestreamEnabled
