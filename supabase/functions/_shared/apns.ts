@@ -46,7 +46,9 @@ function base64UrlToBytes(base64url: string): Uint8Array {
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=/g, "");
@@ -125,6 +127,10 @@ export async function sendApnsNotification(
   payload: ApnsPayload
 ): Promise<ApnsResult> {
   const host = APNS_HOST[row.apns_environment];
+  if (!host) {
+    console.error(`Unknown apns_environment: ${row.apns_environment} for token ${row.token.slice(0, 10)}...`);
+    return { token: row.token, status: 0, reason: "UnknownEnvironment" };
+  }
   const url = `${host}/3/device/${row.token}`;
 
   const response = await fetch(url, {
@@ -174,7 +180,17 @@ export function readApnsEnv(): ApnsEnv | null {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-  if (!apnsKey || !apnsKeyId || !apnsTeamId || !apnsBundleId || !supabaseUrl || !serviceRoleKey) {
+  const missing = [
+    !apnsKey && "APNS_KEY",
+    !apnsKeyId && "APNS_KEY_ID",
+    !apnsTeamId && "APNS_TEAM_ID",
+    !apnsBundleId && "APNS_BUNDLE_ID",
+    !supabaseUrl && "SUPABASE_URL",
+    !serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY",
+  ].filter(Boolean);
+
+  if (missing.length > 0) {
+    console.error(`readApnsEnv: missing required environment variables: ${missing.join(", ")}`);
     return null;
   }
 
