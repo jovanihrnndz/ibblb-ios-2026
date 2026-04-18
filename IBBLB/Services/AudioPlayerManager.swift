@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 #if canImport(Combine)
 import Combine
 #endif
@@ -46,7 +47,8 @@ private final class Box<T> {
 /// Global audio player manager that persists across all views.
 /// Provides playback state, progress updates, and metadata for the mini player.
 @MainActor
-final class AudioPlayerManager: ObservableObject {
+@Observable
+final class AudioPlayerManager {
 
     // MARK: - Singleton
 
@@ -54,12 +56,12 @@ final class AudioPlayerManager: ObservableObject {
 
     // MARK: - Published Properties
 
-    @Published private(set) var isPlaying = false
-    @Published private(set) var currentTime: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var currentTrack: AudioTrackInfo?
-    @Published var isScrubbing = false
-    @Published private(set) var isVideoPlaying: Bool = false
+    private(set) var isPlaying = false
+    private(set) var currentTime: TimeInterval = 0
+    private(set) var duration: TimeInterval = 0
+    private(set) var currentTrack: AudioTrackInfo?
+    var isScrubbing = false
+    private(set) var isVideoPlaying: Bool = false
 
     func setVideoPlaying(_ playing: Bool) {
         isVideoPlaying = playing
@@ -78,13 +80,14 @@ final class AudioPlayerManager: ObservableObject {
 
     // MARK: - Private Properties
 
-    private var player: AVPlayer?
-    private var playerItem: AVPlayerItem?
-    private var timeObserver: Any?
-    private var cancellables = Set<AnyCancellable>()
-    private var cachedArtwork: MPMediaItemArtwork?
-    private var lastSaveTime: TimeInterval = 0
-    private var hasClearedOnFinish = false
+    @ObservationIgnored private var player: AVPlayer?
+    @ObservationIgnored private var playerItem: AVPlayerItem?
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var cancellables = Set<AnyCancellable>()
+    @ObservationIgnored private var cachedArtwork: MPMediaItemArtwork?
+    @ObservationIgnored private var artworkCache = NSCache<NSURL, MPMediaItemArtwork>()
+    @ObservationIgnored private var lastSaveTime: TimeInterval = 0
+    @ObservationIgnored private var hasClearedOnFinish = false
 
     // MARK: - UserDefaults Keys
 
@@ -307,6 +310,7 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     private func setupBackgroundNotifications() {
+        #if canImport(UIKit)
         NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -317,11 +321,13 @@ final class AudioPlayerManager: ObservableObject {
                 self.savePlaybackPosition()
             }
         }
+        #endif
     }
 
     // MARK: - Audio Session Configuration
 
     private func configureAudioSession() {
+        #if canImport(UIKit)
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [])
@@ -329,6 +335,7 @@ final class AudioPlayerManager: ObservableObject {
         } catch {
             print("AudioPlayerManager: Failed to configure audio session - \(error.localizedDescription)")
         }
+        #endif
     }
 
     // MARK: - Remote Command Center (Lock Screen Controls)
@@ -396,17 +403,23 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     private func loadArtwork(from url: URL) {
+        if let cached = artworkCache.object(forKey: url as NSURL) {
+            cachedArtwork = cached
+            updateNowPlayingInfo()
+            return
+        }
         Task.detached(priority: .userInitiated) {
             do {
                 let (data, _) = try await URLSession.shared.data(from: url)
+                #if canImport(UIKit)
                 guard let image = UIImage(data: data) else { return }
-
                 let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-
                 await MainActor.run {
+                    self.artworkCache.setObject(artwork, forKey: url as NSURL)
                     self.cachedArtwork = artwork
                     self.updateNowPlayingInfo()
                 }
+                #endif
             } catch {
                 print("AudioPlayerManager: Failed to load artwork - \(error.localizedDescription)")
             }
@@ -436,8 +449,10 @@ final class AudioPlayerManager: ObservableObject {
         // Stop current playback
         stopInternal(clearTrack: false)
 
-        // Clear cached artwork for new track
-        cachedArtwork = nil
+        // Clear cached artwork only when artwork URL changed
+        if currentTrack?.artworkURL != artworkURL {
+            cachedArtwork = nil
+        }
 
         // Load artwork if available
         if let artworkURL = artworkURL {
@@ -596,11 +611,13 @@ final class AudioPlayerManager: ObservableObject {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
 
             // Deactivate audio session so other apps (Spotify, etc.) can resume
+            #if canImport(UIKit)
             do {
                 try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             } catch {
                 print("AudioPlayerManager: Failed to deactivate audio session - \(error.localizedDescription)")
             }
+            #endif
         }
     }
 
@@ -654,16 +671,10 @@ final class AudioPlayerManager: ObservableObject {
     static func formatTime(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
 
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        } else {
-            return String(format: "%d:%02d", minutes, secs)
-        }
+        let totalSeconds = max(0, Int(seconds.rounded(.towardZero)))
+        let duration = Duration.seconds(totalSeconds)
+        let pattern: Duration.TimeFormatStyle.Pattern = totalSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return duration.formatted(Duration.TimeFormatStyle(pattern: pattern))
     }
 }
 
@@ -674,16 +685,17 @@ final class AudioPlayerManager: ObservableObject {
 /// Android stub — ExoPlayer integration replaces this in a future phase.
 /// Satisfies all callers at compile time; playback is a no-op until implemented.
 @MainActor
-final class AudioPlayerManager: ObservableObject {
+@Observable
+final class AudioPlayerManager {
 
     static let shared = AudioPlayerManager()
 
-    @Published private(set) var isPlaying = false
-    @Published private(set) var currentTime: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var currentTrack: AudioTrackInfo?
-    @Published var isScrubbing = false
-    @Published private(set) var isVideoPlaying: Bool = false
+    private(set) var isPlaying = false
+    private(set) var currentTime: TimeInterval = 0
+    private(set) var duration: TimeInterval = 0
+    private(set) var currentTrack: AudioTrackInfo?
+    var isScrubbing = false
+    private(set) var isVideoPlaying: Bool = false
 
     func setVideoPlaying(_ playing: Bool) { isVideoPlaying = playing }
 
@@ -722,15 +734,10 @@ final class AudioPlayerManager: ObservableObject {
 
     static func formatTime(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        } else {
-            return String(format: "%d:%02d", minutes, secs)
-        }
+        let totalSeconds = max(0, Int(seconds.rounded(.towardZero)))
+        let duration = Duration.seconds(totalSeconds)
+        let pattern: Duration.TimeFormatStyle.Pattern = totalSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return duration.formatted(Duration.TimeFormatStyle(pattern: pattern))
     }
 }
 
