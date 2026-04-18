@@ -1,0 +1,182 @@
+// ---------------------------------------------------------------------------
+// Shared APNs module for Supabase Edge Functions
+// ---------------------------------------------------------------------------
+
+export type ApnsEnvironment = "production" | "development";
+
+export interface DeviceTokenRow {
+  token: string;
+  apns_environment: ApnsEnvironment;
+}
+
+export interface ApnsResult {
+  token: string;
+  status: number;
+  reason?: string;
+}
+
+export interface ApnsPayload {
+  aps: {
+    alert: { title: string; body: string };
+    sound?: string;
+  };
+  [key: string]: unknown;
+}
+
+export interface ApnsEnv {
+  apnsKey: string;
+  apnsKeyId: string;
+  apnsTeamId: string;
+  apnsBundleId: string;
+  supabaseUrl: string;
+  serviceRoleKey: string;
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+function base64UrlToBytes(base64url: string): Uint8Array {
+  const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(
+    base64.length + (4 - (base64.length % 4)) % 4,
+    "="
+  );
+  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=/g, "");
+}
+
+function pemToDer(pem: string): Uint8Array {
+  const stripped = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/, "")
+    .replace(/-----END PRIVATE KEY-----/, "")
+    .replace(/\s+/g, "");
+  // PEM uses standard base64; convert to base64url for the shared decoder
+  return base64UrlToBytes(stripped.replace(/\+/g, "-").replace(/\//g, "_"));
+}
+
+const APNS_HOST: Record<ApnsEnvironment, string> = {
+  production: "https://api.push.apple.com",
+  development: "https://api.development.push.apple.com",
+};
+
+const STALE_REASONS = new Set([
+  "BadDeviceToken",
+  "BadEnvironmentKeyInToken",
+  "Unregistered",
+  "DeviceTokenNotForTopic",
+]);
+
+// ---------------------------------------------------------------------------
+// Exported functions
+// ---------------------------------------------------------------------------
+
+/**
+ * Generates an ES256 JWT for APNs authentication using Deno's crypto.subtle.
+ */
+export async function generateApnsJwt(
+  keyP8: string,
+  keyId: string,
+  teamId: string
+): Promise<string> {
+  const header = { alg: "ES256", kid: keyId };
+  const payload = { iss: teamId, iat: Math.floor(Date.now() / 1000) };
+
+  const encodedHeader = bytesToBase64Url(
+    new TextEncoder().encode(JSON.stringify(header))
+  );
+  const encodedPayload = bytesToBase64Url(
+    new TextEncoder().encode(JSON.stringify(payload))
+  );
+  const signingInput = `${encodedHeader}.${encodedPayload}`;
+
+  const keyDer = pemToDer(keyP8);
+  const cryptoKey = await crypto.subtle.importKey(
+    "pkcs8",
+    keyDer,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    cryptoKey,
+    new TextEncoder().encode(signingInput)
+  );
+
+  return `${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}`;
+}
+
+/**
+ * Sends a single APNs push notification, routing to the correct host based on
+ * the device token row's apns_environment field.
+ */
+export async function sendApnsNotification(
+  row: DeviceTokenRow,
+  jwt: string,
+  bundleId: string,
+  payload: ApnsPayload
+): Promise<ApnsResult> {
+  const host = APNS_HOST[row.apns_environment];
+  const url = `${host}/3/device/${row.token}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "authorization": `bearer ${jwt}`,
+      "apns-topic": bundleId,
+      "apns-push-type": "alert",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  let reason: string | undefined;
+  if (response.status !== 200) {
+    try {
+      const json = (await response.json()) as { reason?: string };
+      reason = json.reason;
+    } catch {
+      // ignore JSON parse errors
+    }
+    console.error(
+      `APNs [${row.apns_environment}] error for token ${row.token.slice(0, 10)}...: status=${response.status} reason=${reason}`
+    );
+  }
+
+  return { token: row.token, status: response.status, reason };
+}
+
+/**
+ * Returns true when the APNs result indicates the device token is stale and
+ * should be removed from the database.
+ */
+export function isStaleResult(r: ApnsResult): boolean {
+  return r.status === 410 || (r.reason !== undefined && STALE_REASONS.has(r.reason));
+}
+
+/**
+ * Reads required APNs and Supabase env vars. Returns null if any are missing
+ * so the caller can log the error and respond with 500.
+ */
+export function readApnsEnv(): ApnsEnv | null {
+  const apnsKey = Deno.env.get("APNS_KEY");
+  const apnsKeyId = Deno.env.get("APNS_KEY_ID");
+  const apnsTeamId = Deno.env.get("APNS_TEAM_ID");
+  const apnsBundleId = Deno.env.get("APNS_BUNDLE_ID");
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  if (!apnsKey || !apnsKeyId || !apnsTeamId || !apnsBundleId || !supabaseUrl || !serviceRoleKey) {
+    return null;
+  }
+
+  return { apnsKey, apnsKeyId, apnsTeamId, apnsBundleId, supabaseUrl, serviceRoleKey };
+}
