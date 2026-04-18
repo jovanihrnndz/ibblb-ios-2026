@@ -20,6 +20,15 @@ struct APIClient {
             let configuration = URLSessionConfiguration.default
             configuration.timeoutIntervalForRequest = 30
             configuration.timeoutIntervalForResource = 60
+            configuration.urlCache = URLCache(
+                memoryCapacity: 25_000_000,
+                diskCapacity: 100_000_000,
+                diskPath: "ibblb-api-cache"
+            )
+            configuration.requestCachePolicy = .useProtocolCachePolicy
+            #if DEBUG
+            configuration.protocolClasses = [NetworkLoggingProtocol.self] + (configuration.protocolClasses ?? [])
+            #endif
 
             #if canImport(CryptoKit)
                 self.session = URLSession(
