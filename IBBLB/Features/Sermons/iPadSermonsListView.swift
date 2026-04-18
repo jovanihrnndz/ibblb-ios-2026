@@ -21,9 +21,13 @@ struct iPadSermonsListView: View {
         viewModel.sermons
     }
 
-    // Continue listening info from shared helper (supports offline fallback)
-    private var continueListeningInfo: AudioPlayerManager.ContinueListeningResult? {
-        audioManager.getContinueListeningInfo(from: viewModel.sermons)
+    @State private var continueInfo: AudioPlayerManager.ContinueListeningResult?
+
+    private func refreshContinueInfo() {
+        let new = audioManager.getContinueListeningInfo(from: viewModel.sermons)
+        if new?.sermon?.id != continueInfo?.sermon?.id {
+            continueInfo = new
+        }
     }
 
     var body: some View {
@@ -52,6 +56,8 @@ struct iPadSermonsListView: View {
         .task {
             await viewModel.loadInitial()
         }
+        .onAppear { refreshContinueInfo() }
+        .onChange(of: audioManager.currentTrack) { _, _ in refreshContinueInfo() }
     }
 
     // MARK: - Layout Metrics
@@ -183,7 +189,7 @@ struct iPadSermonsListView: View {
         VStack(spacing: metrics.gridSpacing) {
             // Slim resume bar (if available and no active playback)
             if audioManager.currentTrack == nil,
-               let info = continueListeningInfo {
+               let info = continueInfo {
                 sidebarResumeBar(info: info)
                     .padding(.top, 40)
             }
