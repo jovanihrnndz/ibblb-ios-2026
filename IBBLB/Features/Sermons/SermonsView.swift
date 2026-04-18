@@ -326,19 +326,28 @@ private struct ContinueListeningSection: View {
     let sermons: [Sermon]
     let onCardTap: (Sermon) -> Void
 
-    private var continueListeningInfo: AudioPlayerManager.ContinueListeningResult? {
-        audioManager.getContinueListeningInfo(from: sermons)
+    @State private var continueInfo: AudioPlayerManager.ContinueListeningResult?
+
+    private func refreshContinueInfo() {
+        let new = audioManager.getContinueListeningInfo(from: sermons)
+        if new?.sermon?.id != continueInfo?.sermon?.id {
+            continueInfo = new
+        }
     }
 
     var body: some View {
-        if audioManager.currentTrack == nil, let info = continueListeningInfo {
-            ContinueListeningCardView(
-                result: info,
-                duration: nil,
-                onCardTap: info.sermon.map { sermon in { onCardTap(sermon) } },
-                onResume: { audioManager.resumeListening(from: info) }
-            )
+        Group {
+            if audioManager.currentTrack == nil, let info = continueInfo {
+                ContinueListeningCardView(
+                    result: info,
+                    duration: nil,
+                    onCardTap: info.sermon.map { sermon in { onCardTap(sermon) } },
+                    onResume: { audioManager.resumeListening(from: info) }
+                )
+            }
         }
+        .onAppear { refreshContinueInfo() }
+        .onChange(of: audioManager.currentTrack) { _, _ in refreshContinueInfo() }
     }
 }
 
