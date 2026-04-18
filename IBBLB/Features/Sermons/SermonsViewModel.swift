@@ -1,52 +1,38 @@
 import Foundation
-#if canImport(Combine)
-import Combine
-#endif
+import Observation
 
 @MainActor
-class SermonsViewModel: ObservableObject {
-    @Published var sermons: [Sermon] = []
-    @Published var isLoading: Bool = false
-    @Published var isLoadingMore: Bool = false
-    @Published var errorMessage: String? = nil
-    @Published var searchText: String = ""
-    @Published var selectedYear: Int? = nil
+@Observable
+final class SermonsViewModel {
+    var sermons: [Sermon] = []
+    var isLoading = false
+    var isLoadingMore = false
+    var errorMessage: String?
+    var searchText = "" {
+        didSet {
+            scheduleSearchRefreshIfNeeded()
+        }
+    }
+    var selectedYear: Int?
+    private(set) var searchSuggestions: [String] = []
 
-    private let apiService: MobileAPIService
-    private let limit = 10
-    private var currentOffset: Int = 0
-    private var hasMore: Bool = true
-    #if canImport(Combine)
-    private var cancellables = Set<AnyCancellable>()
-    #endif
-    private var hasLoadedInitial = false
-    private var lastSearchText: String = ""
+    @ObservationIgnored private let apiService: MobileAPIService
+    @ObservationIgnored private let limit = 10
+    @ObservationIgnored private var currentOffset = 0
+    @ObservationIgnored private var hasMore = true
+    @ObservationIgnored private var hasLoadedInitial = false
+    @ObservationIgnored private var lastSearchText = ""
+    @ObservationIgnored private var searchDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var fetchTask: Task<Void, Never>?
 
     init(apiService: MobileAPIService = MobileAPIService()) {
         self.apiService = apiService
-
-        #if canImport(Combine)
-        // Listen for search changes - only trigger after initial load and if text changed
-        $searchText
-            .dropFirst()
-            .debounce(for: .milliseconds(500), scheduler: RunLoop.main)
-            .removeDuplicates()
-            .sink { [weak self] newSearchText in
-                guard let self = self,
-                      self.hasLoadedInitial,
-                      newSearchText != self.lastSearchText else { return }
-                self.lastSearchText = newSearchText
-                Task {
-                    await self.fetchSermons(isLoadMore: false)
-                }
-            }
-            .store(in: &cancellables)
-        #endif
     }
 
     func loadInitial() async {
         guard !hasLoadedInitial else { return }
         hasLoadedInitial = true
+        lastSearchText = searchText
         await fetchSermons()
     }
 
@@ -63,7 +49,6 @@ class SermonsViewModel: ObservableObject {
 
     func clearSearch() {
         searchText = ""
-        lastSearchText = ""
     }
 
     func loadMoreIfNeeded(currentItem: Sermon) {
@@ -74,13 +59,12 @@ class SermonsViewModel: ObservableObject {
         Task { await fetchSermons(isLoadMore: true) }
     }
 
-    private var fetchTask: Task<Void, Never>?
-
     private func fetchSermons(isLoadMore: Bool = false) async {
         if isLoadMore {
             guard !isLoading, !isLoadingMore, hasMore else { return }
             isLoadingMore = true
         } else {
+            searchDebounceTask?.cancel()
             // Cancel any in-flight operation and reset all state
             fetchTask?.cancel()
             isLoading = false
@@ -108,8 +92,10 @@ class SermonsViewModel: ObservableObject {
 
                 if isLoadMore {
                     self.sermons.append(contentsOf: fetchedSermons)
+                    self.updateSearchSuggestions()
                 } else {
                     self.sermons = fetchedSermons
+                    self.updateSearchSuggestions()
                 }
                 self.currentOffset += fetchedSermons.count
                 self.hasMore = fetchedSermons.count >= self.limit
@@ -144,5 +130,51 @@ class SermonsViewModel: ObservableObject {
         }
 
         await fetchTask?.value
+    }
+
+    private func scheduleSearchRefreshIfNeeded() {
+        searchDebounceTask?.cancel()
+
+        guard hasLoadedInitial else {
+            lastSearchText = searchText
+            return
+        }
+
+        let newSearchText = searchText
+        guard newSearchText != lastSearchText else { return }
+
+        searchDebounceTask = Task { [weak self] in
+            do {
+                #if SKIP
+                try await Task.sleep(nanoseconds: 500_000_000)
+                #else
+                try await Task.sleep(for: .milliseconds(500))
+                #endif
+            } catch {
+                return
+            }
+
+            guard let self,
+                  !Task.isCancelled,
+                  self.searchText == newSearchText else { return }
+
+            self.lastSearchText = newSearchText
+            self.updateSearchSuggestions()
+            await self.fetchSermons(isLoadMore: false)
+        }
+    }
+
+    private func updateSearchSuggestions() {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            searchSuggestions = []
+            return
+        }
+        let unique = Array(Set(sermons.map { $0.title }))
+        searchSuggestions = unique
+            .filter { $0.localizedStandardContains(query) }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .prefix(5)
+            .map { $0 }
     }
 }

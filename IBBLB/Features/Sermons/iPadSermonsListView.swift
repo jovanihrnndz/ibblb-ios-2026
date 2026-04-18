@@ -1,14 +1,15 @@
 import SwiftUI
+import Observation
 
 #if canImport(UIKit)
 
 /// iPad-only sermon list for the content column of NavigationSplitView.
 /// Uses selection binding instead of NavigationStack push.
 struct iPadSermonsListView: View {
-    @ObservedObject var viewModel: SermonsViewModel
+    @Bindable var viewModel: SermonsViewModel
     @Binding var selectedSermon: Sermon?
     var showBanner: Bool = true
-    @ObservedObject private var audioManager = AudioPlayerManager.shared
+    private let audioManager = AudioPlayerManager.shared
 
     init(viewModel: SermonsViewModel, selectedSermon: Binding<Sermon?>, showBanner: Bool = true) {
         self.viewModel = viewModel
@@ -23,19 +24,6 @@ struct iPadSermonsListView: View {
     // Continue listening info from shared helper (supports offline fallback)
     private var continueListeningInfo: AudioPlayerManager.ContinueListeningResult? {
         audioManager.getContinueListeningInfo(from: viewModel.sermons)
-    }
-
-    private var searchSuggestions: [String] {
-        let query = viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return [] }
-        let lowercasedQuery = query.lowercased()
-        let titles = listSermons.map { $0.title }
-        let uniqueTitles = Array(Set(titles))
-        return uniqueTitles
-            .filter { $0.lowercased().contains(lowercasedQuery) }
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .prefix(5)
-            .map { $0 }
     }
 
     var body: some View {
@@ -126,18 +114,18 @@ struct iPadSermonsListView: View {
                 .padding(.horizontal, metrics.searchBarPadding)
                 .padding(.vertical, metrics.searchBarVerticalPadding)
 
-            if !searchSuggestions.isEmpty {
+            if !viewModel.searchSuggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(searchSuggestions, id: \.self) { suggestion in
+                    ForEach(viewModel.searchSuggestions, id: \.self) { suggestion in
                         Button {
                             viewModel.searchText = suggestion
                             dismissKeyboard()
                         } label: {
                             HStack {
                                 Image(systemName: "magnifyingglass")
-                                    .foregroundColor(.secondary)
+                                    .foregroundStyle(.secondary)
                                 Text(suggestion)
-                                    .foregroundColor(.primary)
+                                    .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Spacer()
                             }
@@ -245,21 +233,22 @@ struct iPadSermonsListView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
 
             // Text — taps navigate to sermon
-            VStack(alignment: .leading, spacing: 2) {
-                Text(info.displayTitle)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                    .foregroundStyle(Color.primary)
-                Text("Resume · \(AudioPlayerManager.formatTime(info.savedTime))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
+            Button {
                 if info.hasMatchingSermon { selectedSermon = info.sermon }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(info.displayTitle)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .foregroundStyle(.primary)
+                    Text("Resume · \(AudioPlayerManager.formatTime(info.savedTime))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .buttonStyle(.plain)
 
             // Resume button
             Button { audioManager.resumeListening(from: info) } label: {
@@ -313,29 +302,28 @@ struct iPadSermonsListView: View {
         VStack(spacing: 20) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 50))
-                .foregroundColor(.amber)
+                .foregroundStyle(.orange)
 
-            Text("Something went wrong")
-                .font(.headline)
+                Text("Something went wrong")
+                    .font(.headline)
 
-            Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
 
             Button {
                 Task {
                     await viewModel.refresh()
                 }
             } label: {
-                Text("Retry")
-                    .fontWeight(.semibold)
-                    .foregroundColor(.white)
-                    .padding()
-                    .frame(maxWidth: 200)
-                    .background(Color.accentColor)
-                    .cornerRadius(10)
+                    Text("Retry")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .padding()
+                        .frame(maxWidth: 200)
+                        .background(Color.accentColor, in: .rect(cornerRadius: 10))
             }
         }
     }
@@ -347,7 +335,7 @@ struct iPadSermonsListView: View {
 
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 50))
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
 
             Text("No sermons found")
                 .font(.headline)
@@ -355,7 +343,7 @@ struct iPadSermonsListView: View {
 
             Text("Try searching for something else.")
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
 
             if !viewModel.searchText.isEmpty {
                 Button {
@@ -363,11 +351,10 @@ struct iPadSermonsListView: View {
                 } label: {
                     Text("Clear Search")
                         .fontWeight(.semibold)
-                        .foregroundColor(.white)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 12)
-                        .background(Color.accentColor)
-                        .cornerRadius(10)
+                        .background(Color.accentColor, in: .rect(cornerRadius: 10))
                 }
                 .padding(.top, 8)
             }
@@ -396,7 +383,7 @@ struct iPadSermonsListView: View {
 #else
 
 struct iPadSermonsListView: View {
-    var viewModel: SermonsViewModel
+    let viewModel: SermonsViewModel
     @Binding var selectedSermon: Sermon?
 
     init(viewModel: SermonsViewModel, selectedSermon: Binding<Sermon?>) {
