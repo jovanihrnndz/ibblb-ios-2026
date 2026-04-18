@@ -2,6 +2,8 @@
 // Shared APNs module for Supabase Edge Functions
 // ---------------------------------------------------------------------------
 
+import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
 export type ApnsEnvironment = "production" | "development";
 
 export interface DeviceTokenRow {
@@ -174,6 +176,59 @@ export function isStaleResult(r: ApnsResult): boolean {
  */
 export function isWrongEnvironmentResult(r: ApnsResult): boolean {
   return r.reason === "BadEnvironmentKeyInToken";
+}
+
+/**
+ * Flips the apns_environment for tokens that received a BadEnvironmentKeyInToken
+ * error. Groups updates into two batched writes (to production / to development)
+ * instead of issuing one query per token.
+ */
+export async function flipEnvironments(
+  supabase: SupabaseClient,
+  wrongEnvTokens: string[],
+  tokenRows: DeviceTokenRow[]
+): Promise<void> {
+  if (wrongEnvTokens.length === 0) return;
+
+  const toProduction: string[] = [];
+  const toDevelopment: string[] = [];
+
+  for (const token of wrongEnvTokens) {
+    const row = tokenRows.find((t) => t.token === token);
+    if (!row) {
+      console.warn(`Wrong-env token ${token.slice(0, 10)}... not found in token list, skipping flip`);
+      continue;
+    }
+    if (row.apns_environment === "development") {
+      toProduction.push(token);
+    } else {
+      toDevelopment.push(token);
+    }
+  }
+
+  if (toProduction.length > 0) {
+    const { error } = await supabase
+      .from("device_tokens")
+      .update({ apns_environment: "production" })
+      .in("token", toProduction);
+    if (error) {
+      console.error(`Failed to flip ${toProduction.length} token(s) to production:`, error.message);
+    } else {
+      console.log(`Flipped ${toProduction.length} token(s) → production`);
+    }
+  }
+
+  if (toDevelopment.length > 0) {
+    const { error } = await supabase
+      .from("device_tokens")
+      .update({ apns_environment: "development" })
+      .in("token", toDevelopment);
+    if (error) {
+      console.error(`Failed to flip ${toDevelopment.length} token(s) to development:`, error.message);
+    } else {
+      console.log(`Flipped ${toDevelopment.length} token(s) → development`);
+    }
+  }
 }
 
 /**

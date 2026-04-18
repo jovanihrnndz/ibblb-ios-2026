@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   DeviceTokenRow,
+  flipEnvironments,
   generateApnsJwt,
   isStaleResult,
   isWrongEnvironmentResult,
@@ -86,17 +87,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const wrongEnvTokens = results.filter(isWrongEnvironmentResult).map((r) => r.token);
-    if (wrongEnvTokens.length > 0) {
-      for (const token of wrongEnvTokens) {
-        const currentRow = tokens.find((t) => t.token === token);
-        const flippedEnv = currentRow?.apns_environment === "production" ? "development" : "production";
-        await supabase
-          .from("device_tokens")
-          .update({ apns_environment: flippedEnv })
-          .eq("token", token);
-      }
-      console.log(`Flipped apns_environment for ${wrongEnvTokens.length} token(s)`);
-    }
+    await flipEnvironments(supabase, wrongEnvTokens, tokens);
 
     const sent = results.filter((r) => r.status === 200).length;
     console.log(`Sent ${sent}/${tokens.length} livestream notifications for "${title}"`);

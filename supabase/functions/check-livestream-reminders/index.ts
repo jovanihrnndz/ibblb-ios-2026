@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   DeviceTokenRow,
+  flipEnvironments,
   generateApnsJwt,
   isStaleResult,
   isWrongEnvironmentResult,
@@ -129,17 +130,7 @@ Deno.serve(async (_req: Request): Promise<Response> => {
     }
 
     // Flip apns_environment for wrong-environment tokens instead of deleting them
-    if (allWrongEnvTokens.size > 0) {
-      for (const token of allWrongEnvTokens) {
-        const currentRow = tokens.find((t) => t.token === token);
-        const flippedEnv = currentRow?.apns_environment === "production" ? "development" : "production";
-        await supabase
-          .from("device_tokens")
-          .update({ apns_environment: flippedEnv })
-          .eq("token", token);
-      }
-      console.log(`Flipped apns_environment for ${allWrongEnvTokens.size} token(s)`);
-    }
+    await flipEnvironments(supabase, [...allWrongEnvTokens], tokens);
 
     return new Response(
       JSON.stringify({ reminded: totalReminded }),
