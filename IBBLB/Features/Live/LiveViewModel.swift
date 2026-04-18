@@ -1,26 +1,33 @@
 import Foundation
-import SwiftUI
+import Observation
 #if canImport(Combine)
 import Combine
 #endif
 
 @MainActor
-class LiveViewModel: ObservableObject {
-    @Published var status: LivestreamStatus?
-    @Published var isLoading = false
-    @Published var errorMessage: String?
-    @Published var timeRemaining: TimeInterval?
+@Observable
+final class LiveViewModel {
+    var status: LivestreamStatus?
+    var isLoading = false
+    var errorMessage: String?
+    var timeRemaining: TimeInterval?
 
-    private let apiService: MobileAPIService
+    @ObservationIgnored private let apiService: MobileAPIService
     #if canImport(Combine)
-    private var timer: AnyCancellable?
+    @ObservationIgnored private var timer: AnyCancellable?
     #endif
-    private var hasLoadedInitial = false
-    private var isVisible = false
-    private var cachedStartsAt: Date?
+    @ObservationIgnored private var hasLoadedInitial = false
+    @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var cachedStartsAt: Date?
 
     init(apiService: MobileAPIService = MobileAPIService()) {
         self.apiService = apiService
+    }
+
+    deinit {
+        #if canImport(Combine)
+        timer?.cancel()
+        #endif
     }
 
     /// Load initial data only once
@@ -137,15 +144,10 @@ class LiveViewModel: ObservableObject {
     
     func formattedTimeRemaining() -> String {
         guard let timeRemaining = timeRemaining else { return "" }
-        
-        let hours = Int(timeRemaining) / 3600
-        let minutes = (Int(timeRemaining) % 3600) / 60
-        let seconds = Int(timeRemaining) % 60
-        
-        if hours > 0 {
-            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            return String(format: "%02d:%01d", minutes, seconds)
-        }
+
+        let totalSeconds = max(0, Int(timeRemaining.rounded(.towardZero)))
+        let duration = Duration.seconds(totalSeconds)
+        let pattern: Duration.TimeFormatStyle.Pattern = totalSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return duration.formatted(Duration.TimeFormatStyle(pattern: pattern))
     }
 }
