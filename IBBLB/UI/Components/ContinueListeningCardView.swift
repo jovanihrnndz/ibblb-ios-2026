@@ -50,7 +50,7 @@ struct ContinueListeningCardView: View {
             Button(action: onResume) {
                 Image(systemName: "play.fill")
                     .font(.system(size: useGridLayout ? 20 : 18, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(.white)
                     .frame(width: useGridLayout ? 48 : 44, height: useGridLayout ? 48 : 44)
                     .background(Color.accentColor)
                     .clipShape(Circle())

@@ -32,12 +32,12 @@ struct ServiceInfoCardView: View {
             HStack(spacing: 10) {
                 Image(systemName: "info.circle.fill")
                     .font(.title2)
-                    .foregroundColor(.accentColor)
+                    .foregroundStyle(Color.accentColor)
 
                 Text("Información de la Iglesia")
                     .font(.headline)
                     .fontWeight(.bold)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
 
                 Spacer()
             }
@@ -58,15 +58,15 @@ struct ServiceInfoCardView: View {
             // Service Times
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    Image(systemName: "clock.fill")
-                        .font(.body)
-                        .foregroundColor(.accentColor)
+                        Image(systemName: "clock.fill")
+                            .font(.body)
+                            .foregroundStyle(Color.accentColor)
                         .frame(width: 24)
 
                     Text("Horarios de Servicio")
                         .font(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -84,24 +84,24 @@ struct ServiceInfoCardView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "phone.fill")
                             .font(.body)
-                            .foregroundColor(.accentColor)
+                            .foregroundStyle(Color.accentColor)
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Teléfono")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
-                                .foregroundColor(.primary)
+                                .foregroundStyle(.primary)
                             Text(phone)
                                 .font(.subheadline)
-                                .foregroundColor(.accentColor)
+                                .foregroundStyle(Color.accentColor)
                         }
 
                         Spacer()
 
                         Image(systemName: "chevron.right")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -111,24 +111,24 @@ struct ServiceInfoCardView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "envelope.fill")
                             .font(.body)
-                            .foregroundColor(.accentColor)
+                            .foregroundStyle(Color.accentColor)
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Correo Electrónico")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
-                                .foregroundColor(.primary)
+                                .foregroundStyle(.primary)
                             Text(email)
                                 .font(.subheadline)
-                                .foregroundColor(.accentColor)
+                                .foregroundStyle(Color.accentColor)
                         }
 
                         Spacer()
 
                         Image(systemName: "chevron.right")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -136,7 +136,7 @@ struct ServiceInfoCardView: View {
         }
         .padding(20)
         .background(Color(.systemBackground))
-        .cornerRadius(16)
+        .clipShape(.rect(cornerRadius: 16))
         .overlay(
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color(.systemGray4), lineWidth: 1)
@@ -150,17 +150,17 @@ struct ServiceInfoCardView: View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.body)
-                .foregroundColor(.accentColor)
+                .foregroundStyle(Color.accentColor)
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline)
                     .fontWeight(.semibold)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
                 Text(value)
                     .font(.subheadline)
-                    .foregroundColor(tappable ? .accentColor : .secondary)
+                    .foregroundStyle(tappable ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                     .multilineTextAlignment(.leading)
             }
 
@@ -169,7 +169,7 @@ struct ServiceInfoCardView: View {
             if tappable {
                 Image(systemName: "chevron.right")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -184,15 +184,15 @@ struct ServiceInfoCardView: View {
             Text("\(day) \(time)")
                 .font(.subheadline)
                 .fontWeight(.medium)
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
 
             Text(" — ")
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
 
             Text(label)
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
         }
     }
 

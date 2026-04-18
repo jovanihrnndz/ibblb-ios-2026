@@ -68,8 +68,8 @@ struct ModernPowerOffSplash: View {
             electronLine
         }
         .ignoresSafeArea()
-        .onAppear {
-            startLoadingPhase()
+        .task {
+            await startLoadingPhase()
         }
     }
 
@@ -146,20 +146,29 @@ struct ModernPowerOffSplash: View {
 
     // MARK: - Animation Logic
 
-    private func startLoadingPhase() {
+    private func startLoadingPhase() async {
         if reduceMotion {
             logoOpacity = 1
             logoScale = 1
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    logoOpacity = 0
-                    backgroundVerticalScale = 0
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    isPresented = false
-                }
+            do {
+                try await sleep(for: 0.6)
+            } catch {
+                return
             }
+
+            withAnimation(.easeOut(duration: 0.3)) {
+                logoOpacity = 0
+                backgroundVerticalScale = 0
+            }
+
+            do {
+                try await sleep(for: 0.3)
+            } catch {
+                return
+            }
+
+            isPresented = false
             return
         }
 
@@ -170,13 +179,17 @@ struct ModernPowerOffSplash: View {
         }
 
         // After hold time, trigger power-off
-        DispatchQueue.main.asyncAfter(deadline: .now() + minimumLoadingTime) {
-            canTriggerPowerOff = true
-            triggerPowerOff()
+        do {
+            try await sleep(for: minimumLoadingTime)
+        } catch {
+            return
         }
+
+        canTriggerPowerOff = true
+        await triggerPowerOff()
     }
 
-    private func triggerPowerOff() {
+    private func triggerPowerOff() async {
         guard canTriggerPowerOff, phase == .loading else { return }
         phase = .poweringOff
 
@@ -196,26 +209,43 @@ struct ModernPowerOffSplash: View {
         }
 
         // Flash electron line as background finishes collapsing
-        DispatchQueue.main.asyncAfter(deadline: .now() + collapseDuration * 0.6) {
-            // Electron line appears
-            withAnimation(.easeOut(duration: 0.06)) {
-                electronLineOpacity = 1.0
-            }
+        do {
+            try await sleep(for: collapseDuration * 0.6)
+        } catch {
+            return
         }
 
-        // Electron line fades and shrinks
-        DispatchQueue.main.asyncAfter(deadline: .now() + collapseDuration + 0.08) {
-            withAnimation(.easeOut(duration: electronLineDuration)) {
-                electronLineOpacity = 0
-                electronLineScale = 0.3
-            }
+        withAnimation(.easeOut(duration: 0.06)) {
+            electronLineOpacity = 1.0
         }
 
-        // Dismiss
-        DispatchQueue.main.asyncAfter(deadline: .now() + collapseDuration + electronLineDuration + 0.1) {
-            phase = .complete
-            isPresented = false
+        do {
+            try await sleep(for: (collapseDuration + 0.08) - (collapseDuration * 0.6))
+        } catch {
+            return
         }
+
+        withAnimation(.easeOut(duration: electronLineDuration)) {
+            electronLineOpacity = 0
+            electronLineScale = 0.3
+        }
+
+        do {
+            try await sleep(for: (collapseDuration + electronLineDuration + 0.1) - (collapseDuration + 0.08))
+        } catch {
+            return
+        }
+
+        phase = .complete
+        isPresented = false
+    }
+
+    private func sleep(for seconds: TimeInterval) async throws {
+        #if SKIP
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        #else
+        try await Task.sleep(for: .seconds(seconds))
+        #endif
     }
 }
 

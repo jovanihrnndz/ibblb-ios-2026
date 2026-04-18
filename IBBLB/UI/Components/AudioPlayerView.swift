@@ -12,7 +12,7 @@ struct AudioPlayerView: View {
     let subtitle: String?
     var showInfo: Bool = true
     
-    @ObservedObject private var audioManager = AudioPlayerManager.shared
+    private let audioManager = AudioPlayerManager.shared
     @State private var sliderValue: Double = 0
     @State private var isDragging = false
     
@@ -28,7 +28,7 @@ struct AudioPlayerView: View {
                     if let subtitle = subtitle {
                         Text(subtitle)
                             .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.top, 4)
@@ -58,11 +58,11 @@ struct AudioPlayerView: View {
                     Spacer()
                     Text(formatTime(audioManager.duration))
                 }
-                .font(.caption2)
+                .font(.caption)
                 #if canImport(UIKit)
                 .monospacedDigit()
                 #endif
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             }
             
             // Controls
@@ -80,7 +80,7 @@ struct AudioPlayerView: View {
                         
                         Image(systemName: audioManager.isPlaying ? "pause.fill" : "play.fill")
                             .font(.title)
-                            .foregroundColor(.white)
+                            .foregroundStyle(.white)
                             .offset(x: audioManager.isPlaying ? 0 : 2)
                     }
                     .shadow(color: Color.accentColor.opacity(0.3), radius: 8, x: 0, y: 4)
@@ -95,7 +95,7 @@ struct AudioPlayerView: View {
         }
         .padding()
         .background(Color(.secondarySystemGroupedBackground))
-        .cornerRadius(24)
+        .clipShape(.rect(cornerRadius: 24))
         .onAppear {
             audioManager.play(url: url, title: title, artworkURL: nil)
         }
@@ -116,7 +116,7 @@ struct AudioPlayerView: View {
     }
     
     private func formatTime(_ seconds: TimeInterval) -> String {
-        return AudioPlayerManager.formatTime(seconds)
+        AudioPlayerManager.formatTime(seconds)
     }
 }
 

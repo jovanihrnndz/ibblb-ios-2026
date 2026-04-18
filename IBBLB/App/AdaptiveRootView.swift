@@ -20,11 +20,16 @@ struct AdaptiveRootView: View {
     }
 
     var body: some View {
-        if isCompact {
-            AppRootView()
-        } else {
-            iPadRootView()
+        Group {
+            if isCompact {
+                AppRootView()
+            } else {
+                iPadRootView()
+            }
         }
+        #if DEBUG
+        .withDebugOverlay()
+        #endif
     }
 }
 

@@ -29,9 +29,11 @@ struct OutlinePointDetailSheetView: View {
                 .padding(.bottom, 40)
             }
             .background(Color(.systemGroupedBackground))
+            #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem {
                     Button {
                         dismiss()
                     } label: {
@@ -40,7 +42,7 @@ struct OutlinePointDetailSheetView: View {
                             #if canImport(UIKit)
                             .symbolRenderingMode(.hierarchical)
                             #endif
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -59,7 +61,7 @@ struct OutlinePointDetailSheetView: View {
             Text("Punto \(selectedPoint.number)")
                 .font(.caption)
                 .fontWeight(.semibold)
-                .foregroundColor(.accentColor)
+                .foregroundStyle(Color.accentColor)
                 .textCase(.uppercase)
                 .tracking(0.5)
 
@@ -67,7 +69,7 @@ struct OutlinePointDetailSheetView: View {
             Text(selectedPoint.point.title)
                 .font(.title2)
                 .fontWeight(.bold)
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
                 #if canImport(UIKit)
                 .fixedSize(horizontal: false, vertical: true)
                 #endif
@@ -81,7 +83,7 @@ struct OutlinePointDetailSheetView: View {
                         .font(.subheadline)
                         .italic()
                 }
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +100,7 @@ struct OutlinePointDetailSheetView: View {
     private var bodySection: some View {
         if let body = selectedPoint.point.body, !body.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
-                ForEach(Array(body.enumerated()), id: \.offset) { _, block in
+                ForEach(body.enumerated(), id: \.offset) { _, block in
                     ReadableBlockView(block: block)
                 }
             }
@@ -112,10 +114,10 @@ struct OutlinePointDetailSheetView: View {
             VStack(spacing: 12) {
                 Image(systemName: "text.page")
                     .font(.system(size: 32))
-                    .foregroundColor(.secondary.opacity(0.5))
+                    .foregroundStyle(.secondary.opacity(0.5))
                 Text("Sin notas")
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
@@ -166,7 +168,7 @@ private struct ReadableBlockView: View {
                 attributedText
                     .font(.body)
                     .italic()
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)
         default:

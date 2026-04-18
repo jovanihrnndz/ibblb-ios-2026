@@ -3,7 +3,7 @@ import SwiftUI
 /// A persistent mini player bar that appears at the bottom of the screen when audio is playing.
 /// Apple Podcasts-style design with maximum transparency and pill-shaped appearance.
 struct AudioMiniPlayerBar: View {
-    @ObservedObject var audioManager: AudioPlayerManager
+    let audioManager: AudioPlayerManager
     let onTap: () -> Void
 
     private var barHeight: CGFloat {

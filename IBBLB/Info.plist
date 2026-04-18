@@ -5,7 +5,7 @@
 	<key>CERT_PIN_SANITY</key>
 	<string>$(CERT_PIN_SANITY)</string>
 	<key>CERT_PIN_SUPABASE</key>
-	<string>$(CERT_PIN_SUPABASE)</string>
+	<string>39:8B:CC:E2:D9:95:CB:23:CB:09:2A:93:7B:5B:58:BD:95:B4:08:A4:5F:BF:89:AB:7B:B1:14:03:47:89:AE:7D</string>
 	<key>CERT_PIN_VERCEL</key>
 	<string>$(CERT_PIN_VERCEL)</string>
 	<key>CERT_PIN_YOUTUBE</key>
@@ -27,7 +27,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<string>2</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>

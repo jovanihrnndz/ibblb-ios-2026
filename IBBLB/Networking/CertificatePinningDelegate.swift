@@ -129,7 +129,10 @@ final class CertificatePinningDelegate: NSObject, URLSessionDelegate {
         // Compute SHA-256 fingerprint of the certificate
         let certificateData = SecCertificateCopyData(certificate) as Data
         let fingerprint = SHA256.hash(data: certificateData)
-            .map { String(format: "%02X", $0) }
+            .map { byte in
+                let hex = String(byte, radix: 16, uppercase: true)
+                return hex.count == 1 ? "0\(hex)" : hex
+            }
             .joined(separator: ":")
 
         #if DEBUG

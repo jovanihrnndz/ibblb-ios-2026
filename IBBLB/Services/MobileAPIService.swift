@@ -62,6 +62,7 @@ struct MobileAPIService {
     
     enum SupabaseEndpoint: Endpoint {
         case livestreamEvents
+        case proximosEventos(limit: Int?)
         case events
         case sermons(limit: Int?, offset: Int?, search: String?, tag: String?, year: Int?)
         
@@ -70,6 +71,7 @@ struct MobileAPIService {
         var path: String {
             switch self {
             case .livestreamEvents: return "/rest/v1/livestream_events"
+            case .proximosEventos: return "/rest/v1/proximos_eventos"
             case .events: return "/rest/v1/events"
             case .sermons: return "/rest/v1/sermons"
             }
@@ -79,6 +81,13 @@ struct MobileAPIService {
             switch self {
             case .livestreamEvents:
                 return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "starts_at.desc"), URLQueryItem(name: "limit", value: "5")]
+            case .proximosEventos(let limit):
+                var items = [
+                    URLQueryItem(name: "select", value: "*"),
+                    URLQueryItem(name: "order", value: "date.desc")
+                ]
+                if let limit = limit { items.append(URLQueryItem(name: "limit", value: "\(limit)")) }
+                return items
             case .events:
                 return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "startDate.asc")]
             case .sermons(let limit, let offset, let search, let tag, let year):
@@ -185,7 +194,7 @@ struct MobileAPIService {
         var queryItems: [URLQueryItem]? {
             switch self {
             case .events:
-                let query = "*[_type == \"event\" && !(_id in path(\"drafts.**\"))] { _id, title, \"imageUrl\": image.asset->url, startDate, endDate, description, location, registrationEnabled } | order(startDate asc)"
+                let query = "*[_type == \"event\" && !(_id in path(\"drafts.**\"))] { _id, title, \"imageUrl\": image.asset->url, startDate, endDate, description, location, registrationEnabled, registrationUrl } | order(startDate asc)"
                 return [URLQueryItem(name: "query", value: query)]
             }
         }
@@ -200,6 +209,13 @@ struct MobileAPIService {
         // Fetching directly from Sanity.io
         let response: SanityResponse<[Event]> = try await client.request(SanityEndpoint.events)
         return response.result
+    }
+
+    func fetchProximosEventos(limit: Int = 12) async throws -> [ProximosEvento] {
+        let response: [ProximosEvento] = try await client.request(
+            SupabaseEndpoint.proximosEventos(limit: limit)
+        )
+        return response
     }
     
     func fetchLivestream() async throws -> LivestreamStatus {

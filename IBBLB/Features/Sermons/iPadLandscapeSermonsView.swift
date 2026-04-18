@@ -2,7 +2,7 @@ import SwiftUI
 
 #if canImport(UIKit)
 struct iPadLandscapeSermonsView: View {
-    @ObservedObject var viewModel: SermonsViewModel
+    let viewModel: SermonsViewModel
     @Binding var selectedSermon: Sermon?
     @Binding var notificationSermonId: String?
 

@@ -13,7 +13,7 @@ struct SermonOutlineSectionView: View {
             HStack {
                 Image(systemName: "list.bullet.rectangle")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.accentColor)
+                    .foregroundStyle(Color.accentColor)
                 Text("Bosquejo")
                     .font(.title2)
                     .fontWeight(.bold)
@@ -24,7 +24,7 @@ struct SermonOutlineSectionView: View {
                 Text(passage)
                     .font(.subheadline)
                     .italic()
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
 
             // Content Card
@@ -63,10 +63,10 @@ struct SermonOutlineSectionView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Puntos principales")
                     .font(.headline)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
                     .padding(.bottom, 4)
 
-                ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                ForEach(points.enumerated(), id: \.offset) { index, point in
                     OutlinePointRowView(
                         point: point,
                         number: index + 1,
@@ -110,7 +110,7 @@ private struct OutlinePointRowView: View {
                 // Number Badge
                 Text("\(number)")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(.white)
                     .frame(width: 26, height: 26)
                     .background(Circle().fill(Color.accentColor))
 
@@ -118,7 +118,7 @@ private struct OutlinePointRowView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(point.title)
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
@@ -126,7 +126,7 @@ private struct OutlinePointRowView: View {
                     if let preview = firstSentencePreview {
                         Text(preview)
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -135,7 +135,7 @@ private struct OutlinePointRowView: View {
                 // Chevron
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondary.opacity(0.6))
+                    .foregroundStyle(.secondary.opacity(0.6))
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)
@@ -182,7 +182,7 @@ private struct OutlineSectionContent: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
 
             PortableTextView(blocks: blocks)
         }
@@ -196,7 +196,7 @@ struct PortableTextView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+            ForEach(blocks.enumerated(), id: \.offset) { _, block in
                 PortableTextBlockView(block: block)
             }
         }
@@ -239,7 +239,7 @@ private struct PortableTextBlockView: View {
                     .frame(width: 3)
                 attributedText
                     .italic()
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)
         default:

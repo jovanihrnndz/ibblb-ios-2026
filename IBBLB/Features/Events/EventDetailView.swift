@@ -60,7 +60,7 @@ struct EventDetailView: View {
 
                             Text(description)
                                 .font(.body)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(.secondary)
                                 .lineSpacing(4)
                         }
                     }
@@ -68,27 +68,26 @@ struct EventDetailView: View {
                     Spacer(minLength: 40)
 
                     // Registration
-                    if event.registrationEnabled == true {
-                        Button(action: {
-                            // Registration action
-                        }) {
+                    if let registrationURL = event.registrationURL {
+                        Link(destination: registrationURL) {
                             Text("Registrarse para este evento")
                                 .font(.headline)
-                                .foregroundColor(.white)
+                                .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(Color.accentColor)
-                                .cornerRadius(12)
+                                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(24)
             }
         }
         .navigationTitle("Evento")
+        #if !os(macOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
         .alert(isSuccess ? "Éxito" : "Error", isPresented: $showingCalendarAlert) {
-            Button("OK", role: .cancel) { }
         } message: {
             Text(alertMessage)
         }
@@ -162,10 +161,10 @@ struct EventDetailView: View {
     private func labelValue(icon: String, value: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .foregroundColor(.accentColor)
+                .foregroundStyle(Color.accentColor)
             Text(value)
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
         }
     }
 }

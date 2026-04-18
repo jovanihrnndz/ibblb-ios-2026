@@ -9,6 +9,7 @@ struct Event: Decodable, Identifiable, Hashable {
     let imageUrl: String?
     let description: String?
     let registrationEnabled: Bool?
+    let registrationUrl: String?
     
     enum CodingKeys: String, CodingKey {
         case id = "_id"
@@ -19,5 +20,20 @@ struct Event: Decodable, Identifiable, Hashable {
         case imageUrl
         case description
         case registrationEnabled
+        case registrationUrl
+    }
+
+    var registrationURL: URL? {
+        guard let registrationUrl else { return nil }
+
+        let trimmed = registrationUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return nil
+        }
+
+        return url
     }
 }

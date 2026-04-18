@@ -10,7 +10,7 @@ struct iPadRootView: View {
     @State private var showSplash = true
     @State private var showNowPlaying = false
     @State private var notificationSermonId: String?
-    @StateObject private var sermonsViewModel = SermonsViewModel()
+    @State private var sermonsViewModel = SermonsViewModel()
 
     var body: some View {
         #if canImport(UIKit)
@@ -86,7 +86,7 @@ struct iPadRootView: View {
                 Text(title)
                     .font(.system(size: 15, weight: .medium))
             }
-            .foregroundColor(selectedTab == tab ? .accentColor : .secondary)
+            .foregroundStyle(selectedTab == tab ? Color.accentColor : .secondary)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(
@@ -123,7 +123,7 @@ struct iPadRootView: View {
 /// Isolated mini player container for iPad.
 /// Prevents AudioPlayerManager updates from re-rendering the entire view hierarchy.
 private struct iPadMiniPlayerContainer: View {
-    @ObservedObject private var audioManager = AudioPlayerManager.shared
+    private let audioManager = AudioPlayerManager.shared
     @Binding var showNowPlaying: Bool
 
     var body: some View {

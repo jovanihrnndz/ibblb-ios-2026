@@ -8,7 +8,7 @@ let package = Package(
     name: "IBBLBAndroid",
     platforms: [
         .iOS(.v17),
-        .macOS(.v13)
+        .macOS(.v14)
     ],
     products: [
         .library(

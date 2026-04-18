@@ -1,20 +1,23 @@
 import Foundation
-import SwiftUI
-#if canImport(Combine)
-import Combine
-#endif
+import Observation
 
 @MainActor
-class EventsViewModel: ObservableObject {
-    @Published var events: [Event] = []
-    @Published var isLoading = false
-    @Published var errorMessage: String?
-    
-    private let apiService: MobileAPIService
-    private var fetchTask: Task<Void, Never>?
+@Observable
+final class EventsViewModel {
+    var events: [Event] = []
+    var proximosEventos: [ProximosEvento] = []
+    var isLoading = false
+    var errorMessage: String?
+
+    @ObservationIgnored private let apiService: MobileAPIService
+    @ObservationIgnored private var fetchTask: Task<Void, Never>?
     
     init(apiService: MobileAPIService = MobileAPIService()) {
         self.apiService = apiService
+    }
+
+    var featuredProximosEvento: ProximosEvento? {
+        proximosEventos.first
     }
     
     func refresh() async {
@@ -27,10 +30,15 @@ class EventsViewModel: ObservableObject {
             errorMessage = nil
 
             do {
-                let fetchedEvents = try await apiService.fetchEvents()
+                async let fetchedEventsTask = apiService.fetchEvents()
+                async let fetchedProximosTask = apiService.fetchProximosEventos(limit: 6)
+
+                let fetchedEvents = try await fetchedEventsTask
+                let fetchedProximos = try await fetchedProximosTask
                 guard !Task.isCancelled else { return }
                 let upcomingEvents = filterUpcomingEvents(fetchedEvents)
                 self.events = upcomingEvents.sorted(by: { $0.startDate < $1.startDate })
+                self.proximosEventos = fetchedProximos
             } catch {
                 // Handle cancellation silently
                 if error is CancellationError {

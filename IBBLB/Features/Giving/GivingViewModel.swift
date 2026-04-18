@@ -6,22 +6,18 @@
 //
 
 import Foundation
-#if canImport(Combine)
-import Combine
-#endif
-#if canImport(UIKit)
-import UIKit
-#endif
+import Observation
 
 @MainActor
-class GivingViewModel: ObservableObject {
-    @Published var givingPage: GivingPage?
-    @Published var isLoading = false
-    @Published var errorMessage: String?
-    @Published var totalGiven: Double = 0.0 // This would come from user account data
-    
-    private let apiService: MobileAPIService
-    private var fetchTask: Task<Void, Never>?
+@Observable
+final class GivingViewModel {
+    var givingPage: GivingPage?
+    var isLoading = false
+    var errorMessage: String?
+    var totalGiven: Double = 0.0 // This would come from user account data
+
+    @ObservationIgnored private let apiService: MobileAPIService
+    @ObservationIgnored private var fetchTask: Task<Void, Never>?
     
     init(apiService: MobileAPIService = MobileAPIService()) {
         self.apiService = apiService
@@ -109,4 +105,3 @@ class GivingViewModel: ObservableObject {
         }
     }
 }
-

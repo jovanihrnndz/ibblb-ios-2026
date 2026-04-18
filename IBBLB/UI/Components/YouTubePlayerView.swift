@@ -7,7 +7,8 @@
 
 import SwiftUI
 
-#if canImport(WebKit)
+#if canImport(WebKit) && canImport(UIKit)
+import UIKit
 import WebKit
 
 struct YouTubePlayerView: UIViewRepresentable {
@@ -32,26 +33,19 @@ struct YouTubePlayerView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        
-        // Enable Picture-in-Picture for video playback (iOS 15+)
+
         if #available(iOS 15.0, *) {
             config.allowsPictureInPictureMediaPlayback = true
         }
 
-        // Enable JavaScript (required for YouTube embeds)
         let preferences = WKWebpagePreferences()
         preferences.allowsContentJavaScript = true
         config.defaultWebpagePreferences = preferences
-
-        // SECURITY: Disable JavaScript from opening windows automatically
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
 
-        // YouTube playback state detection.
-        // Injected into ALL frames (forMainFrameOnly: false) so the script runs
-        // inside the YouTube iframe where the <video> element lives.
-        // Direct video event listeners are far more reliable than cross-frame postMessage.
         context.coordinator.onPlayingStateChanged = onPlayingStateChanged
         config.userContentController.add(context.coordinator, name: "youtubePlayerState")
+
         let stateScript = WKUserScript(
             source: """
             (function() {
@@ -75,12 +69,10 @@ struct YouTubePlayerView: UIViewRepresentable {
                         });
                     }
                 }
-                // Attach now and poll for video elements YouTube creates after page load
                 attachVideoListeners();
                 var poll = setInterval(attachVideoListeners, 500);
                 setTimeout(function() { clearInterval(poll); }, 30000);
 
-                // Fallback: also intercept YouTube IFrame API postMessage from parent frame
                 window.addEventListener('message', function(event) {
                     try {
                         var data = JSON.parse(event.data);
@@ -96,8 +88,6 @@ struct YouTubePlayerView: UIViewRepresentable {
         )
         config.userContentController.addUserScript(stateScript)
 
-        // Set data store to allow cookies and cache (important for YouTube to not think we're a bot)
-        // Note: WKProcessPool is deprecated in iOS 15+ as it's now handled automatically
         if #available(iOS 14.0, *) {
             config.websiteDataStore = .default()
         }
@@ -106,15 +96,9 @@ struct YouTubePlayerView: UIViewRepresentable {
         webView.scrollView.isScrollEnabled = false
         webView.isOpaque = false
         webView.backgroundColor = .clear
-
-        // ✅ Anti-bot measures: Use realistic Safari user agent
-        // This makes YouTube think we're a real Safari browser, not a bot
         webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-
-        // ✅ Set delegate to detect failures
         webView.navigationDelegate = context.coordinator
 
-        // ✅ Set currentVideoID BEFORE loading to prevent duplicate load in updateUIView
         context.coordinator.currentVideoID = videoID
         load(videoID: videoID, into: webView)
         return webView
@@ -129,22 +113,10 @@ struct YouTubePlayerView: UIViewRepresentable {
     }
 
     private func load(videoID: String, into webView: WKWebView) {
-        #if DEBUG
-        print("📺 Loading YouTube video: '\(videoID)'")
-        #endif
-        
-        // Use HTML string method with proper base URL
         let html = htmlString(for: videoID)
-        #if DEBUG
-        print("▶️ [YouTube Embed HTML]:", html)
-        #endif
-        
-        // Use base URL matching the embed domain (youtube-nocookie.com)
-        // This helps with referrer handling
         let baseURL = URL(string: "https://www.youtube-nocookie.com")!
         webView.loadHTMLString(html, baseURL: baseURL)
     }
-    
 
     private func htmlString(for videoID: String) -> String {
         let auto = autoplay ? 1 : 0
@@ -154,19 +126,10 @@ struct YouTubePlayerView: UIViewRepresentable {
         let s = max(0, startSeconds)
         let l = loop ? 1 : 0
         let playlistParam = loop ? "&playlist=\(videoID)" : ""
-
-        // Use youtube-nocookie.com without origin parameter
-        // Origin parameter can cause error 152 in WKWebView
-        // enablejsapi=1 is required for YouTube embeds to work properly in WKWebView
         let src = """
         https://www.youtube-nocookie.com/embed/\(videoID)?autoplay=\(auto)&controls=\(c)&playsinline=\(inline)&start=\(s)&mute=\(m)&loop=\(l)\(playlistParam)&rel=0&modestbranding=1&enablejsapi=1
         """
-        
-        #if DEBUG
-        print("🎬 YouTube Embed: Video ID '\(videoID)' -> Embed URL: \(src)")
-        #endif
 
-        // HTML with proper structure and Content Security Policy
         return """
         <!DOCTYPE html>
         <html>
@@ -197,62 +160,46 @@ struct YouTubePlayerView: UIViewRepresentable {
         var currentVideoID: String?
         var onPlayingStateChanged: ((Bool) -> Void)?
 
-        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.name == "youtubePlayerState",
-                  let state = message.body as? Int else { return }
-            // YouTube IFrame API states: -1=unstarted, 0=ended, 1=playing, 2=paused, 3=buffering, 5=cued
-            let isPlaying = (state == 1 || state == 3)
-            onPlayingStateChanged?(isPlaying)
-        }
-
-        // Whitelist of allowed hosts for YouTube player
         private let allowedHosts = [
             "www.youtube.com",
             "www.youtube-nocookie.com",
             "youtube.com",
             "youtube-nocookie.com",
             "m.youtube.com",
-            "i.ytimg.com",  // For thumbnails
-            "s.ytimg.com"   // For static resources
+            "i.ytimg.com",
+            "s.ytimg.com"
         ]
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "youtubePlayerState",
+                  let state = message.body as? Int else { return }
+            onPlayingStateChanged?(state == 1 || state == 3)
+        }
 
         func webView(
             _ webView: WKWebView,
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
-            // SECURITY: Validate navigation requests
             guard let url = navigationAction.request.url else {
-                #if DEBUG
-                print("⚠️ YouTube WebView: Blocked navigation - no URL")
-                #endif
                 decisionHandler(.cancel)
                 return
             }
 
-            // Allow about:blank and data URLs for initial load
             if url.scheme == "about" || url.absoluteString.isEmpty {
                 decisionHandler(.allow)
                 return
             }
 
-            // Ensure HTTPS only (no HTTP, file://, javascript:, etc.)
             guard url.scheme?.lowercased() == "https" else {
-                #if DEBUG
-                print("⚠️ YouTube WebView: Blocked non-HTTPS navigation to \(url)")
-                #endif
                 decisionHandler(.cancel)
                 return
             }
 
-            // Check if host is in whitelist
             if let host = url.host?.lowercased(),
                allowedHosts.contains(host) || allowedHosts.contains(where: { host.hasSuffix($0) }) {
                 decisionHandler(.allow)
             } else {
-                #if DEBUG
-                print("⚠️ YouTube WebView: Blocked navigation to unauthorized host: \(url.host ?? "unknown")")
-                #endif
                 decisionHandler(.cancel)
             }
         }
@@ -262,55 +209,18 @@ struct YouTubePlayerView: UIViewRepresentable {
             decidePolicyFor navigationResponse: WKNavigationResponse,
             decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
         ) {
-            // SECURITY: Verify response is HTTPS
             if let url = navigationResponse.response.url,
                url.scheme?.lowercased() == "https" {
                 decisionHandler(.allow)
             } else {
-                #if DEBUG
-                print("⚠️ YouTube WebView: Blocked non-HTTPS response")
-                #endif
                 decisionHandler(.cancel)
             }
-        }
-        
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            #if DEBUG
-            print("🌐 YouTube WebView: Started loading")
-            #endif
-        }
-        
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            #if DEBUG
-            print("✅ YouTube WebView: Finished loading")
-            #endif
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            #if DEBUG
-            print("❌ YouTube WebView navigation failed:", error.localizedDescription)
-            if let urlError = error as? URLError {
-                print("   URL Error Code: \(urlError.code.rawValue)")
-                print("   URL Error Description: \(urlError.localizedDescription)")
-            }
-            #endif
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            #if DEBUG
-            print("❌ YouTube WebView provisional load failed:", error.localizedDescription)
-            if let urlError = error as? URLError {
-                print("   URL Error Code: \(urlError.code.rawValue)")
-                print("   URL Error Description: \(urlError.localizedDescription)")
-            }
-            #endif
         }
     }
 }
 
 #else
 
-/// Android stub: replace with native Android WebView integration later.
 struct YouTubePlayerView: View {
     let videoID: String
     var autoplay: Bool = false
@@ -319,11 +229,23 @@ struct YouTubePlayerView: View {
     var loop: Bool = false
     var controls: Bool = true
     var playsInline: Bool = true
+    var onPlayingStateChanged: ((Bool) -> Void)? = nil
 
     var body: some View {
-        Text("YouTube player placeholder (Android): \(videoID)")
-            .multilineTextAlignment(.center)
-            .padding()
+        Rectangle()
+            .fill(Color.black.opacity(0.85))
+            .overlay {
+                VStack(spacing: 8) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.white)
+                    Text("YouTube video unavailable on this platform")
+                        .font(.caption)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                }
+                .padding()
+            }
     }
 }
 

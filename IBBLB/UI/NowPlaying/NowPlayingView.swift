@@ -3,7 +3,7 @@ import SwiftUI
 /// Full-screen "Now Playing" view presented as a sheet.
 /// Displays artwork, title, seek slider, time labels, and playback controls.
 struct NowPlayingView: View {
-    @ObservedObject var audioManager: AudioPlayerManager
+    let audioManager: AudioPlayerManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var sliderValue: Double = 0
@@ -269,7 +269,7 @@ struct NowPlayingView: View {
                     }
 
                     Text("15")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .fontWeight(.medium)
                 }
@@ -315,7 +315,7 @@ struct NowPlayingView: View {
                     }
 
                     Text("30")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .fontWeight(.medium)
                 }

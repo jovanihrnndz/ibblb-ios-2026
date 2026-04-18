@@ -1,10 +1,7 @@
 import SwiftUI
-#if canImport(Combine)
-import Combine
-#endif
 
 struct LiveView: View {
-    @StateObject private var viewModel = LiveViewModel()
+    @State private var viewModel = LiveViewModel()
     @State private var activeVideoId: String? = nil
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -62,10 +59,10 @@ struct LiveView: View {
 
                                         // YouTube player matching SermonDetailView styling
                                         YouTubePlayerView(videoID: videoId)
-                                            .aspectRatio(16/9, contentMode: .fit)
+                                            .aspectRatio(16.0 / 9.0, contentMode: ContentMode.fit)
                                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.horizontal, 16)
+                                            .frame(maxWidth: CGFloat.infinity)
+                                            .padding(Edge.Set.horizontal, 16)
 
                                         Spacer()
                                     }
@@ -81,8 +78,10 @@ struct LiveView: View {
                 }
             }
             .ignoresSafeArea(edges: .top)
+            #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
+            #endif
             .task {
                 await viewModel.loadInitial()
             }
@@ -122,7 +121,7 @@ struct LiveView: View {
                            let rawVideoId = status.event?.youtubeVideoId,
                            let videoId = YouTubeVideoIDExtractor.extractVideoID(from: rawVideoId) {
                             YouTubePlayerView(videoID: videoId)
-                                .aspectRatio(16/9, contentMode: .fit)
+                                .aspectRatio(16.0 / 9.0, contentMode: ContentMode.fit)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         } else if status.state == .upcoming, status.event != nil {
                             WebStyleCountdownCard(status: status, viewModel: viewModel, darkColor: webDarkColor)
@@ -160,7 +159,7 @@ struct LiveView: View {
 
     @ViewBuilder
     private func iPhoneLiveContent(status: LivestreamStatus) -> some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             VStack(spacing: 32) {
                 // 1. Header & Main Hero (Countdown or Live Stream)
                 VStack(spacing: 24) {
@@ -174,10 +173,10 @@ struct LiveView: View {
                        let rawVideoId = status.event?.youtubeVideoId,
                        let videoId = YouTubeVideoIDExtractor.extractVideoID(from: rawVideoId) {
                         YouTubePlayerView(videoID: videoId)
-                            .aspectRatio(16/9, contentMode: .fit)
+                            .aspectRatio(16.0 / 9.0, contentMode: ContentMode.fit)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal)
+                            .frame(maxWidth: CGFloat.infinity)
+                            .padding(Edge.Set.horizontal)
                     } else if status.state == .upcoming, status.event != nil {
                         WebStyleCountdownCard(status: status, viewModel: viewModel, darkColor: webDarkColor)
                             .padding(.horizontal)
@@ -207,6 +206,7 @@ struct LiveView: View {
             }
             .padding(.top, 8)
         }
+        .scrollIndicators(.hidden)
     }
 }
 
@@ -218,7 +218,7 @@ struct LiveView: View {
 
 struct WebStyleCountdownCard: View {
     let status: LivestreamStatus
-    @ObservedObject var viewModel: LiveViewModel
+    let viewModel: LiveViewModel
     let darkColor: Color
 
     var body: some View {
@@ -282,10 +282,15 @@ struct WebStyleCountdownCard: View {
         return (d, h, m, s)
     }
 
-    private var days: String { String(format: "%02d", timeComponents.d) }
-    private var hours: String { String(format: "%02d", timeComponents.h) }
-    private var minutes: String { String(format: "%02d", timeComponents.m) }
-    private var seconds: String { String(format: "%02d", timeComponents.s) }
+    private var days: String { twoDigit(timeComponents.d) }
+    private var hours: String { twoDigit(timeComponents.h) }
+    private var minutes: String { twoDigit(timeComponents.m) }
+    private var seconds: String { twoDigit(timeComponents.s) }
+
+    private func twoDigit(_ value: Int) -> String {
+        let formatted = value.formatted()
+        return formatted.count == 1 ? "0\(formatted)" : formatted
+    }
 
     @ViewBuilder
     private func timeBlock(value: String, label: String) -> some View {
@@ -316,9 +321,9 @@ struct PreviousServiceVideoCard: View {
                let videoId = YouTubeVideoIDExtractor.extractVideoID(from: rawVideoId) {
                 // YouTube player shown directly - one tap to play
                 YouTubePlayerView(videoID: videoId)
-                    .aspectRatio(16/9, contentMode: .fit)
+                    .aspectRatio(16.0 / 9.0, contentMode: ContentMode.fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: CGFloat.infinity)
             } else {
                 // Fallback placeholder when no video ID
                 Rectangle()

@@ -6,10 +6,11 @@
 //
 
 import SwiftUI
+import Observation
 
 struct GivingView: View {
-    @StateObject private var viewModel = GivingViewModel()
-    @ObservedObject private var notificationManager = NotificationManager.shared
+    @State private var viewModel = GivingViewModel()
+    @State private var notificationManager = NotificationManager.shared
     
     var body: some View {
         NavigationStack {
@@ -80,7 +81,9 @@ struct GivingView: View {
                         }
                         .padding(.top, 8)
                     }
+                    #if !os(macOS)
                     .toolbar(.hidden, for: .navigationBar)
+                    #endif
                     .task {
                         await viewModel.loadGivingPage()
                     }
@@ -94,24 +97,19 @@ struct GivingView: View {
     }
 
     private var notificationsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        @Bindable var notificationManager = notificationManager
+
+        return VStack(alignment: .leading, spacing: 16) {
             Text("Notifications")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
 
             VStack(spacing: 0) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("New Sermons")
-                            .font(.system(size: 16))
-                            .foregroundStyle(.primary)
-                        Text("Get notified when a new sermon is posted.")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    #if canImport(UIKit)
-                        if notificationManager.authorizationStatus == .denied {
+                #if canImport(UIKit)
+                    if notificationManager.authorizationStatus == .denied {
+                        HStack {
+                            notificationDescription
+                            Spacer()
                             Button("Open Settings") {
                                 if let url = URL(string: UIApplication.openSettingsURLString) {
                                     UIApplication.shared.open(url)
@@ -119,45 +117,54 @@ struct GivingView: View {
                             }
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(.blue)
-                        } else {
-                            Toggle("", isOn: Binding(
-                                get: { notificationManager.isOptedIn },
-                                set: { newValue in
-                                    Task {
-                                        if newValue {
-                                            await notificationManager.optIn()
-                                        } else {
-                                            notificationManager.optOut()
-                                        }
-                                    }
-                                }
-                            ))
-                            .labelsHidden()
                         }
-                    #else
-                        Toggle("", isOn: Binding(
-                            get: { notificationManager.isOptedIn },
-                            set: { newValue in
-                                Task {
-                                    if newValue {
-                                        await notificationManager.optIn()
-                                    } else {
-                                        notificationManager.optOut()
-                                    }
+                    } else {
+                        Toggle(isOn: $notificationManager.preferences.sermonsEnabled) {
+                            notificationDescription
+                        }
+                        .onChange(of: notificationManager.preferences.sermonsEnabled) { _, isOn in
+                            Task {
+                                if isOn {
+                                    await notificationManager.optIn()
                                 }
+                                notificationManager.preferences.save()
+                                await notificationManager.syncPreferences()
                             }
-                        ))
-                        .labelsHidden()
-                    #endif
-                }
-                .padding(16)
+                        }
+                    }
+                #else
+                    Toggle(isOn: $notificationManager.preferences.sermonsEnabled) {
+                        notificationDescription
+                    }
+                    .onChange(of: notificationManager.preferences.sermonsEnabled) { _, isOn in
+                        Task {
+                            if isOn {
+                                await notificationManager.optIn()
+                            }
+                            notificationManager.preferences.save()
+                            await notificationManager.syncPreferences()
+                        }
+                    }
+                #endif
             }
+            .padding(16)
             .background(
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color(.systemGray6))
             )
         }
         .padding(.horizontal, 32)
+    }
+
+    private var notificationDescription: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("New Sermons")
+                .font(.system(size: 16))
+                .foregroundStyle(.primary)
+            Text("Get notified when a new sermon is posted.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

@@ -15,7 +15,7 @@ struct VideoThumbnailOverlay: View {
     var body: some View {
         Image(systemName: "play.circle.fill")
             .font(.system(size: isTV ? 80 : 44))
-            .foregroundColor(.white)
+            .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.35), radius: isTV ? 12 : 8, x: 0, y: 5)
     }
 }
@@ -27,7 +27,7 @@ struct VideoThumbnailOverlay: View {
             VideoThumbnailOverlay()
         }
         .aspectRatio(16/9, contentMode: .fit)
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 12))
         .padding()
     }
 #endif

@@ -47,18 +47,20 @@ struct SearchBar: View {
         HStack(spacing: isTV ? 20 : 12) {
             // Search icon
             Image(systemName: "magnifyingglass")
-                .foregroundColor(isFocused ? .accentColor : .secondary)
+                .foregroundStyle(isFocused ? Color.accentColor : .secondary)
                 .font(.system(size: iconSize, weight: .medium))
                 .animation(.easeInOut(duration: 0.2), value: isFocused)
             
             // Text field
             TextField(placeholder, text: $text)
                 .focused($isFocused)
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
                 .font(.system(size: fontSize))
+                #if canImport(UIKit)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
+                #endif
                 .onChange(of: isFocused) { oldValue, newValue in
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                         isEditing = newValue
@@ -67,21 +69,15 @@ struct SearchBar: View {
             
             // Clear button with animation
             if !text.isEmpty {
-                Button(action: {
-                    #if canImport(UIKit) && !os(tvOS)
-                    // Haptic feedback (not available on tvOS or Android)
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                    impactFeedback.impactOccurred()
-                    #endif
-                    
+                Button("Clear Search", systemImage: "xmark.circle.fill") {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                         text = ""
                     }
-                }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
-                        .font(.system(size: isTV ? 28 : 18))
                 }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
+                .font(.system(size: isTV ? 28 : 18))
+                .sensoryFeedback(.impact, trigger: text.isEmpty)
                 .transition(.scale.combined(with: .opacity))
             }
         }
