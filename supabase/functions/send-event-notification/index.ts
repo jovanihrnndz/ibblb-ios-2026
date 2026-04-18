@@ -1,136 +1,17 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import {
+  DeviceTokenRow,
+  generateApnsJwt,
+  isStaleResult,
+  readApnsEnv,
+  sendApnsNotification,
+} from "../_shared/apns.ts";
 
 interface RequestBody {
   id: string;
   title: string;
   startDate?: string;
 }
-
-interface DeviceToken {
-  token: string;
-}
-
-interface ApnsResult {
-  token: string;
-  status: number;
-  reason?: string;
-}
-
-// ---------------------------------------------------------------------------
-// APNs JWT (ES256, no external dependencies — Deno crypto.subtle)
-// ---------------------------------------------------------------------------
-
-function base64UrlToBytes(base64url: string): Uint8Array {
-  const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64.padEnd(base64.length + (4 - (base64.length % 4)) % 4, "=");
-  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=/g, "");
-}
-
-function pemToDer(pem: string): Uint8Array {
-  const stripped = pem
-    .replace(/-----BEGIN PRIVATE KEY-----/, "")
-    .replace(/-----END PRIVATE KEY-----/, "")
-    .replace(/\s+/g, "");
-  return base64UrlToBytes(stripped.replace(/\+/g, "-").replace(/\//g, "_"));
-}
-
-async function generateApnsJwt(
-  keyP8: string,
-  keyId: string,
-  teamId: string
-): Promise<string> {
-  const header = { alg: "ES256", kid: keyId };
-  const now = Math.floor(Date.now() / 1000);
-  const payload = { iss: teamId, iat: now };
-
-  const encodedHeader = bytesToBase64Url(
-    new TextEncoder().encode(JSON.stringify(header))
-  );
-  const encodedPayload = bytesToBase64Url(
-    new TextEncoder().encode(JSON.stringify(payload))
-  );
-  const signingInput = `${encodedHeader}.${encodedPayload}`;
-
-  const keyDer = pemToDer(keyP8);
-  const cryptoKey = await crypto.subtle.importKey(
-    "pkcs8",
-    keyDer,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"]
-  );
-
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    cryptoKey,
-    new TextEncoder().encode(signingInput)
-  );
-
-  return `${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}`;
-}
-
-// ---------------------------------------------------------------------------
-// Send a single APNs push notification
-// ---------------------------------------------------------------------------
-
-async function sendApnsNotification(
-  token: string,
-  jwt: string,
-  bundleId: string,
-  title: string,
-  body: string,
-  eventId: string
-): Promise<ApnsResult> {
-  const url = `https://api.push.apple.com/3/device/${token}`;
-
-  const notificationPayload = {
-    aps: {
-      alert: { title, body },
-      sound: "default",
-    },
-    event_id: eventId,
-    notification_type: "new_event",
-  };
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "authorization": `bearer ${jwt}`,
-      "apns-topic": bundleId,
-      "apns-push-type": "alert",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(notificationPayload),
-  });
-
-  let reason: string | undefined;
-  if (!response.ok) {
-    try {
-      const json = (await response.json()) as { reason?: string };
-      reason = json.reason;
-    } catch {
-      // ignore parse errors
-    }
-    console.error(`APNs error for token ${token.slice(0, 10)}...: status=${response.status} reason=${reason}`);
-  }
-
-  return { token, status: response.status, reason };
-}
-
-// ---------------------------------------------------------------------------
-// Edge Function entry point
-// ---------------------------------------------------------------------------
 
 Deno.serve(async (req: Request): Promise<Response> => {
   try {
@@ -148,29 +29,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
       );
     }
 
-    const notificationBody = startDate
-      ? `${title} — ${new Date(startDate).toLocaleDateString("es-US", { month: "long", day: "numeric" })}`
-      : title;
-
-    const apnsKey = Deno.env.get("APNS_KEY");
-    const apnsKeyId = Deno.env.get("APNS_KEY_ID");
-    const apnsTeamId = Deno.env.get("APNS_TEAM_ID");
-    const apnsBundleId = Deno.env.get("APNS_BUNDLE_ID");
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-
-    if (!apnsKey || !apnsKeyId || !apnsTeamId || !apnsBundleId || !supabaseUrl || !serviceRoleKey) {
-      console.error("Missing required environment variables");
+    const env = readApnsEnv();
+    if (!env) {
       return new Response(
         JSON.stringify({ error: "Missing environment variables" }),
         { status: 500, headers: { "content-type": "application/json" } }
       );
     }
 
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const notificationBody = startDate
+      ? `${title} — ${new Date(startDate).toLocaleDateString("es-US", { month: "long", day: "numeric" })}`
+      : title;
+
+    const supabase = createClient(env.supabaseUrl, env.serviceRoleKey);
     const { data: rows, error: dbError } = await supabase
       .from("device_tokens")
-      .select("token")
+      .select("token, apns_environment")
       .eq("platform", "ios")
       .eq("events_enabled", true);
 
@@ -182,7 +56,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       );
     }
 
-    const tokens = (rows as DeviceToken[]) ?? [];
+    const tokens = (rows as DeviceTokenRow[]) ?? [];
     if (tokens.length === 0) {
       return new Response(
         JSON.stringify({ sent: 0, total: 0 }),
@@ -190,31 +64,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
       );
     }
 
-    const jwt = await generateApnsJwt(apnsKey, apnsKeyId, apnsTeamId);
+    const jwt = await generateApnsJwt(env.apnsKey, env.apnsKeyId, env.apnsTeamId);
 
     const results = await Promise.all(
       tokens.map((row) =>
-        sendApnsNotification(
-          row.token,
-          jwt,
-          apnsBundleId,
-          "Nuevo Evento",
-          notificationBody,
-          eventId
-        )
+        sendApnsNotification(row, jwt, env.apnsBundleId, {
+          aps: { alert: { title: "Nuevo Evento", body: notificationBody }, sound: "default" },
+          event_id: eventId,
+          notification_type: "new_event",
+        })
       )
     );
 
-    const staleTokens = results
-      .filter((r) => r.status === 410 || r.reason === "BadDeviceToken" || r.reason === "BadEnvironmentKeyInToken")
-      .map((r) => r.token);
-
+    const staleTokens = results.filter(isStaleResult).map((r) => r.token);
     if (staleTokens.length > 0) {
       const { error: deleteError } = await supabase
         .from("device_tokens")
         .delete()
         .in("token", staleTokens);
-
       if (deleteError) {
         console.error("Failed to delete stale tokens:", deleteError.message);
       } else {
@@ -223,10 +90,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const sent = results.filter((r) => r.status === 200).length;
-    console.log(`Sent ${sent}/${tokens.length} event notifications for "${title}"`);
+    const byEnv = {
+      production: tokens.filter((t) => t.apns_environment === "production").length,
+      development: tokens.filter((t) => t.apns_environment === "development").length,
+    };
+    console.log(`Sent ${sent}/${tokens.length} event notifications (prod=${byEnv.production} dev=${byEnv.development}) for "${title}"`);
 
     return new Response(
-      JSON.stringify({ sent, total: tokens.length }),
+      JSON.stringify({ sent, total: tokens.length, byEnvironment: byEnv }),
       { status: 200, headers: { "content-type": "application/json" } }
     );
   } catch (err) {

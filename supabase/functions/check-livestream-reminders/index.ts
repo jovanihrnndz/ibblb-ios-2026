@@ -1,154 +1,28 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import {
+  DeviceTokenRow,
+  generateApnsJwt,
+  isStaleResult,
+  readApnsEnv,
+  sendApnsNotification,
+} from "../_shared/apns.ts";
 
 interface LivestreamEvent {
   id: string;
   title: string;
 }
 
-interface DeviceToken {
-  token: string;
-}
-
-interface ApnsResult {
-  token: string;
-  status: number;
-  reason?: string;
-}
-
-// ---------------------------------------------------------------------------
-// APNs JWT (ES256, no external dependencies — Deno crypto.subtle)
-// ---------------------------------------------------------------------------
-
-function base64UrlToBytes(base64url: string): Uint8Array {
-  const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64.padEnd(base64.length + (4 - (base64.length % 4)) % 4, "=");
-  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=/g, "");
-}
-
-function pemToDer(pem: string): Uint8Array {
-  const stripped = pem
-    .replace(/-----BEGIN PRIVATE KEY-----/, "")
-    .replace(/-----END PRIVATE KEY-----/, "")
-    .replace(/\s+/g, "");
-  return base64UrlToBytes(stripped.replace(/\+/g, "-").replace(/\//g, "_"));
-}
-
-async function generateApnsJwt(
-  keyP8: string,
-  keyId: string,
-  teamId: string
-): Promise<string> {
-  const header = { alg: "ES256", kid: keyId };
-  const now = Math.floor(Date.now() / 1000);
-  const payload = { iss: teamId, iat: now };
-
-  const encodedHeader = bytesToBase64Url(
-    new TextEncoder().encode(JSON.stringify(header))
-  );
-  const encodedPayload = bytesToBase64Url(
-    new TextEncoder().encode(JSON.stringify(payload))
-  );
-  const signingInput = `${encodedHeader}.${encodedPayload}`;
-
-  const keyDer = pemToDer(keyP8);
-  const cryptoKey = await crypto.subtle.importKey(
-    "pkcs8",
-    keyDer,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"]
-  );
-
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    cryptoKey,
-    new TextEncoder().encode(signingInput)
-  );
-
-  return `${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}`;
-}
-
-// ---------------------------------------------------------------------------
-// Send a single APNs push notification
-// ---------------------------------------------------------------------------
-
-async function sendApnsNotification(
-  token: string,
-  jwt: string,
-  bundleId: string,
-  title: string,
-  body: string,
-  streamId: string
-): Promise<ApnsResult> {
-  const url = `https://api.push.apple.com/3/device/${token}`;
-
-  const notificationPayload = {
-    aps: {
-      alert: { title, body },
-      sound: "default",
-    },
-    stream_id: streamId,
-    notification_type: "livestream_reminder",
-  };
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "authorization": `bearer ${jwt}`,
-      "apns-topic": bundleId,
-      "apns-push-type": "alert",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(notificationPayload),
-  });
-
-  let reason: string | undefined;
-  if (!response.ok) {
-    try {
-      const json = (await response.json()) as { reason?: string };
-      reason = json.reason;
-    } catch {
-      // ignore parse errors
-    }
-    console.error(`APNs error for token ${token.slice(0, 10)}...: status=${response.status} reason=${reason}`);
-  }
-
-  return { token, status: response.status, reason };
-}
-
-// ---------------------------------------------------------------------------
-// Edge Function entry point
-// ---------------------------------------------------------------------------
-
 Deno.serve(async (_req: Request): Promise<Response> => {
   try {
-    const apnsKey = Deno.env.get("APNS_KEY");
-    const apnsKeyId = Deno.env.get("APNS_KEY_ID");
-    const apnsTeamId = Deno.env.get("APNS_TEAM_ID");
-    const apnsBundleId = Deno.env.get("APNS_BUNDLE_ID");
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-
-    if (!apnsKey || !apnsKeyId || !apnsTeamId || !apnsBundleId || !supabaseUrl || !serviceRoleKey) {
-      console.error("Missing required environment variables");
+    const env = readApnsEnv();
+    if (!env) {
       return new Response(
         JSON.stringify({ error: "Missing environment variables" }),
         { status: 500, headers: { "content-type": "application/json" } }
       );
     }
 
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = createClient(env.supabaseUrl, env.serviceRoleKey);
 
     // Find livestreams starting in 25–35 minutes that haven't had a reminder sent
     const now = new Date();
@@ -182,7 +56,7 @@ Deno.serve(async (_req: Request): Promise<Response> => {
     // Fetch opted-in device tokens
     const { data: rows, error: tokensError } = await supabase
       .from("device_tokens")
-      .select("token")
+      .select("token, apns_environment")
       .eq("platform", "ios")
       .eq("livestream_enabled", true);
 
@@ -194,7 +68,7 @@ Deno.serve(async (_req: Request): Promise<Response> => {
       );
     }
 
-    const tokens = (rows as DeviceToken[]) ?? [];
+    const tokens = (rows as DeviceTokenRow[]) ?? [];
     if (tokens.length === 0) {
       console.log("No opted-in devices, skipping reminders");
       return new Response(
@@ -203,20 +77,20 @@ Deno.serve(async (_req: Request): Promise<Response> => {
       );
     }
 
-    const jwt = await generateApnsJwt(apnsKey, apnsKeyId, apnsTeamId);
+    const jwt = await generateApnsJwt(env.apnsKey, env.apnsKeyId, env.apnsTeamId);
     let totalReminded = 0;
 
     for (const stream of upcomingStreams) {
       const results = await Promise.all(
         tokens.map((row) =>
-          sendApnsNotification(
-            row.token,
-            jwt,
-            apnsBundleId,
-            "Recordatorio de Transmisión",
-            `${stream.title} comienza en 30 minutos`,
-            stream.id
-          )
+          sendApnsNotification(row, jwt, env.apnsBundleId, {
+            aps: {
+              alert: { title: "Recordatorio de Transmisión", body: `${stream.title} comienza en 30 minutos` },
+              sound: "default",
+            },
+            stream_id: stream.id,
+            notification_type: "livestream_reminder",
+          })
         )
       );
 
@@ -231,10 +105,7 @@ Deno.serve(async (_req: Request): Promise<Response> => {
       }
 
       // Clean up stale tokens
-      const staleTokens = results
-        .filter((r) => r.status === 410 || r.reason === "BadDeviceToken")
-        .map((r) => r.token);
-
+      const staleTokens = results.filter(isStaleResult).map((r) => r.token);
       if (staleTokens.length > 0) {
         const { error: deleteError } = await supabase
           .from("device_tokens")
