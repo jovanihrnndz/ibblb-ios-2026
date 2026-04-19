@@ -3,10 +3,10 @@ import Foundation
 
 final class NetworkLoggingProtocol: URLProtocol, @unchecked Sendable {
 
-    private static let handledKey = "NetworkLoggingProtocol.handled"
-    private var entryID: UUID?
-    private var dataTask: URLSessionDataTask?
-    private var responseData = Data()
+    private nonisolated(unsafe) static let handledKey = "NetworkLoggingProtocol.handled"
+    private nonisolated(unsafe) var entryID: UUID?
+    private nonisolated(unsafe) var dataTask: URLSessionDataTask?
+    private nonisolated(unsafe) var responseData = Data()
 
     nonisolated override class func canInit(with request: URLRequest) -> Bool {
         URLProtocol.property(forKey: handledKey, in: request) == nil

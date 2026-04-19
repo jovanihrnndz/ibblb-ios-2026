@@ -8,7 +8,7 @@ enum WebSocketFramer {
         let combined = clientKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
         let data = Data(combined.utf8)
-        data.withUnsafeBytes { CC_SHA1($0.baseAddress, CC_LONG(data.count), &digest) }
+        _ = data.withUnsafeBytes { CC_SHA1($0.baseAddress, CC_LONG(data.count), &digest) }
         return Data(digest).base64EncodedString()
     }
 
