@@ -3,7 +3,7 @@ import Foundation
 
 final class NetworkLoggingProtocol: URLProtocol, @unchecked Sendable {
 
-    private nonisolated(unsafe) static let handledKey = "NetworkLoggingProtocol.handled"
+    private static let handledKey = "NetworkLoggingProtocol.handled"
     private nonisolated(unsafe) var entryID: UUID?
     private nonisolated(unsafe) var dataTask: URLSessionDataTask?
     private nonisolated(unsafe) var responseData = Data()
@@ -18,9 +18,12 @@ final class NetworkLoggingProtocol: URLProtocol, @unchecked Sendable {
         let mutableRequest = (request as NSURLRequest).mutableCopy() as! NSMutableURLRequest
         URLProtocol.setProperty(true, forKey: Self.handledKey, in: mutableRequest)
 
-        let entry = NetworkEntry(request: request)
-        entryID = entry.id
-        Task { @MainActor in NetworkStore.shared.add(entry) }
+        let capturedRequest = request
+        Task { @MainActor in
+            let entry = NetworkEntry(request: capturedRequest)
+            self.entryID = entry.id
+            NetworkStore.shared.add(entry)
+        }
 
         let config = URLSessionConfiguration.default
         let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)

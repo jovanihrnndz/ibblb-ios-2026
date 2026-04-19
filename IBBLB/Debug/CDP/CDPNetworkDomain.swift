@@ -32,7 +32,8 @@ final class CDPNetworkDomain {
             knownIDs.insert(entry.id)
             emitRequestWillBeSent(entry)
 
-        case .success, .failure where knownIDs.contains(entry.id):
+        case .success where knownIDs.contains(entry.id),
+             .failure where knownIDs.contains(entry.id):
             emitResponseReceived(entry)
             emitLoadingFinished(entry)
             knownIDs.remove(entry.id) // stop re-emitting
@@ -45,7 +46,7 @@ final class CDPNetworkDomain {
     // MARK: - CDP events
 
     private func emitRequestWillBeSent(_ entry: NetworkEntry) {
-        var headers: [String: String] = entry.requestHeaders
+        let headers: [String: String] = entry.requestHeaders
         var requestObj: [String: Any] = [
             "url": entry.url,
             "method": entry.method,
