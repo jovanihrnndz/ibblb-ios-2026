@@ -73,11 +73,21 @@ struct SermonSeriesDetailView: View {
                 offset: nil,
                 playlistId: series.id
             )
-            sermons = fetched.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
+            sermons = fetched.sorted {
+                let n0 = Self.leadingNumber($0.title)
+                let n1 = Self.leadingNumber($1.title)
+                if let n0, let n1 { return n0 < n1 }
+                return ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture)
+            }
         } catch {
             // Non-critical — leave list empty
         }
         isLoading = false
+    }
+
+    private static func leadingNumber(_ title: String) -> Int? {
+        guard let match = title.range(of: #"^\d+"#, options: .regularExpression) else { return nil }
+        return Int(title[match])
     }
 
     private var dateRange: String? {
