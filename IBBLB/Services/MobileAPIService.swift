@@ -93,7 +93,7 @@ struct MobileAPIService {
             case .events:
                 return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "startDate.asc")]
             case .sermonSeries:
-                return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "sermon_count.desc")]
+                return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "latest_date.desc.nullslast")]
             case .sermons(let limit, let offset, let search, let tag, let year):
                 var items = [
                     URLQueryItem(name: "select", value: "*"),
