@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class SermonsViewModel {
     var sermons: [Sermon] = []
+    var seriesList: [SermonSeries] = []
+    var isLoadingSeries = false
     var isLoading = false
     var isLoadingMore = false
     var errorMessage: String?
@@ -25,6 +27,7 @@ final class SermonsViewModel {
     @ObservationIgnored private var lastSearchText = ""
     @ObservationIgnored private var searchDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    @ObservationIgnored private var hasLoadedSeries = false
 
     init(apiService: MobileAPIService = MobileAPIService()) {
         self.apiService = apiService
@@ -34,7 +37,21 @@ final class SermonsViewModel {
         guard !hasLoadedInitial else { return }
         hasLoadedInitial = true
         lastSearchText = searchText
-        await fetchSermons()
+        async let sermonsLoad: Void = fetchSermons()
+        async let seriesLoad: Void = fetchSeries()
+        _ = await (sermonsLoad, seriesLoad)
+    }
+
+    func fetchSeries() async {
+        guard !hasLoadedSeries else { return }
+        hasLoadedSeries = true
+        isLoadingSeries = true
+        do {
+            seriesList = try await apiService.fetchSermonSeries()
+        } catch {
+            // Series failure is non-critical — keep whatever was derived
+        }
+        isLoadingSeries = false
     }
 
     func refresh() async {
@@ -171,29 +188,14 @@ final class SermonsViewModel {
 
     // MARK: - Series
 
-    struct SermonSeries: Identifiable, Hashable {
-        let id: String
-        let name: String
+    struct SermonSeries: Identifiable, Hashable, Decodable {
+        let playlistId: String
+        let playlistName: String
         let sermonCount: Int
         let thumbnailUrl: String?
-    }
 
-    var seriesList: [SermonSeries] {
-        var seen: [String: (name: String, count: Int, thumbnail: String?)] = [:]
-        for sermon in sermons {
-            guard let pid = sermon.playlistId, !pid.isEmpty else { continue }
-            let name = sermon.playlistName ?? pid
-            if var entry = seen[pid] {
-                entry.count += 1
-                if entry.thumbnail == nil { entry.thumbnail = sermon.thumbnailUrl }
-                seen[pid] = entry
-            } else {
-                seen[pid] = (name: name, count: 1, thumbnail: sermon.thumbnailUrl)
-            }
-        }
-        return seen.map { pid, entry in
-            SermonSeries(id: pid, name: entry.name, sermonCount: entry.count, thumbnailUrl: entry.thumbnail)
-        }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+        var id: String { playlistId }
+        var name: String { playlistName }
     }
 
     func sermons(inSeries playlistId: String) -> [Sermon] {

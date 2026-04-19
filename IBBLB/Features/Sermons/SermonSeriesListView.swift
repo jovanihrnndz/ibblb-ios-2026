@@ -8,7 +8,7 @@ struct SermonSeriesListView: View {
 
     var body: some View {
         Group {
-            if viewModel.isLoading && viewModel.seriesList.isEmpty {
+            if viewModel.isLoadingSeries && viewModel.seriesList.isEmpty {
                 ProgressView("Cargando series...")
                     .frame(maxWidth: .infinity, minHeight: 200)
             } else if viewModel.seriesList.isEmpty {

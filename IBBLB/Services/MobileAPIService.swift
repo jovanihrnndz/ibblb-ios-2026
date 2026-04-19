@@ -65,15 +65,17 @@ struct MobileAPIService {
         case proximosEventos(limit: Int?)
         case events
         case sermons(limit: Int?, offset: Int?, search: String?, tag: String?, year: Int?)
-        
+        case sermonSeries
+
         var method: HTTPMethod { .get }
-        
+
         var path: String {
             switch self {
             case .livestreamEvents: return "/rest/v1/livestream_events"
             case .proximosEventos: return "/rest/v1/proximos_eventos"
             case .events: return "/rest/v1/events"
             case .sermons: return "/rest/v1/sermons"
+            case .sermonSeries: return "/rest/v1/sermon_series"
             }
         }
         
@@ -90,6 +92,8 @@ struct MobileAPIService {
                 return items
             case .events:
                 return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "startDate.asc")]
+            case .sermonSeries:
+                return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "sermon_count.desc")]
             case .sermons(let limit, let offset, let search, let tag, let year):
                 var items = [
                     URLQueryItem(name: "select", value: "*"),
@@ -180,6 +184,10 @@ struct MobileAPIService {
         }
     }
     
+    func fetchSermonSeries() async throws -> [SermonsViewModel.SermonSeries] {
+        return try await client.request(SupabaseEndpoint.sermonSeries)
+    }
+
     enum SanityEndpoint: Endpoint {
         case events
         

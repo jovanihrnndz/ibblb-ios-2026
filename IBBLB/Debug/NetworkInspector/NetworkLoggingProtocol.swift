@@ -3,7 +3,7 @@ import Foundation
 
 final class NetworkLoggingProtocol: URLProtocol, @unchecked Sendable {
 
-    private static let handledKey = "NetworkLoggingProtocol.handled"
+    nonisolated private static let handledKey = "NetworkLoggingProtocol.handled"
     private nonisolated(unsafe) var entryID: UUID?
     private nonisolated(unsafe) var dataTask: URLSessionDataTask?
     private nonisolated(unsafe) var responseData = Data()
