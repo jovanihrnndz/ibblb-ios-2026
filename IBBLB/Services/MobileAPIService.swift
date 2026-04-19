@@ -64,7 +64,7 @@ struct MobileAPIService {
         case livestreamEvents
         case proximosEventos(limit: Int?)
         case events
-        case sermons(limit: Int?, offset: Int?, search: String?, tag: String?, year: Int?)
+        case sermons(limit: Int?, offset: Int?, search: String?, tag: String?, year: Int?, playlistId: String?)
         case sermonSeries
 
         var method: HTTPMethod { .get }
@@ -94,7 +94,7 @@ struct MobileAPIService {
                 return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "startDate.asc")]
             case .sermonSeries:
                 return [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "order", value: "latest_date.desc.nullslast")]
-            case .sermons(let limit, let offset, let search, let tag, let year):
+            case .sermons(let limit, let offset, let search, let tag, let year, let playlistId):
                 var items = [
                     URLQueryItem(name: "select", value: "*"),
                     URLQueryItem(name: "order", value: "date.desc")
@@ -116,9 +116,11 @@ struct MobileAPIService {
                 }
 
                 if let year = year {
-                    // Note: The actual validation happens in fetchSermons
-                    // This assumes the year parameter passed here is already validated
                     items.append(URLQueryItem(name: "year", value: "eq.\(year)"))
+                }
+
+                if let playlistId = playlistId {
+                    items.append(URLQueryItem(name: "playlist_id", value: "eq.\(playlistId)"))
                 }
 
                 return items
@@ -138,7 +140,7 @@ struct MobileAPIService {
         var baseURLOverride: String? { APIConfig.supabaseURL }
     }
     
-    func fetchSermons(limit: Int? = nil, offset: Int? = nil, search: String? = nil, tag: String? = nil, year: Int? = nil) async throws -> [Sermon] {
+    func fetchSermons(limit: Int? = nil, offset: Int? = nil, search: String? = nil, tag: String? = nil, year: Int? = nil, playlistId: String? = nil) async throws -> [Sermon] {
         // SECURITY: Sanitize all user inputs before making the request
         let sanitizedSearch: String? = {
             guard let search = search, !search.isEmpty else { return nil }
@@ -163,7 +165,8 @@ struct MobileAPIService {
                     offset: offset,
                     search: sanitizedSearch,
                     tag: validatedTag,
-                    year: validatedYear
+                    year: validatedYear,
+                    playlistId: playlistId
                 )
             )
             return response

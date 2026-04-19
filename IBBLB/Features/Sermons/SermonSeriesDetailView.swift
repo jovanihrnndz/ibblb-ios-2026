@@ -2,17 +2,19 @@ import SwiftUI
 
 struct SermonSeriesDetailView: View {
     let series: SermonsViewModel.SermonSeries
-    let sermons: [Sermon]
+
+    @State private var sermons: [Sermon] = []
+    @State private var isLoading = false
     @State private var selectedSermon: Sermon?
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private let apiService = MobileAPIService()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Series header
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(sermons.count) sermón\(sermons.count == 1 ? "" : "es")")
+                        Text("\(sermons.isEmpty && isLoading ? series.sermonCount : sermons.count) sermón\((sermons.isEmpty && isLoading ? series.sermonCount : sermons.count) == 1 ? "" : "es")")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         if let range = dateRange {
@@ -37,16 +39,21 @@ struct SermonSeriesDetailView: View {
                 Divider()
                     .padding(.horizontal, 16)
 
-                LazyVStack(spacing: 12) {
-                    ForEach(sermons) { sermon in
-                        Button { selectedSermon = sermon } label: {
-                            SermonCardView(sermon: sermon)
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                } else {
+                    LazyVStack(spacing: 12) {
+                        ForEach(sermons) { sermon in
+                            Button { selectedSermon = sermon } label: {
+                                SermonCardView(sermon: sermon)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 32)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 32)
             }
         }
         .navigationTitle(series.name)
@@ -55,6 +62,21 @@ struct SermonSeriesDetailView: View {
             SermonDetailView(sermon: sermon)
         }
         .background(Color(.systemGroupedBackground))
+        .task { await loadSermons() }
+    }
+
+    private func loadSermons() async {
+        isLoading = true
+        do {
+            sermons = try await apiService.fetchSermons(
+                limit: nil,
+                offset: nil,
+                playlistId: series.id
+            )
+        } catch {
+            // Non-critical — leave list empty
+        }
+        isLoading = false
     }
 
     private var dateRange: String? {

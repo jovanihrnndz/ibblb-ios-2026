@@ -189,10 +189,7 @@ struct SermonsView: View {
                 if activeTab == .series {
                     SermonSeriesListView(viewModel: viewModel)
                         .navigationDestination(for: SermonsViewModel.SermonSeries.self) { series in
-                            SermonSeriesDetailView(
-                                series: series,
-                                sermons: viewModel.sermons(inSeries: series.id)
-                            )
+                            SermonSeriesDetailView(series: series)
                         }
                 } else if viewModel.isLoading && viewModel.sermons.isEmpty {
                     loadingView
