@@ -80,7 +80,7 @@ struct SermonSeriesDetailView: View {
                 case let (a?, b?): return a < b
                 case (_?, nil):   return true
                 case (nil, _?):   return false
-                default:          return ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture)
+                default:          return ($0.date ?? .distantPast) > ($1.date ?? .distantPast)
                 }
             }
         } catch {
