@@ -51,17 +51,16 @@ private struct SeriesCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Thumbnail
-            AsyncImage(url: URL(string: series.thumbnailUrl ?? "")) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().aspectRatio(contentMode: .fill)
-                default:
-                    Color.accentColor.opacity(0.12)
-                        .overlay(
-                            Image(systemName: "rectangle.stack.fill")
-                                .font(.system(size: 28))
-                                .foregroundStyle(Color.accentColor.opacity(0.5))
-                        )
+            let thumbURLs = YouTubeThumbnail.fallbackURLs(from: series.thumbnailUrl ?? "")
+            Group {
+                if !thumbURLs.isEmpty {
+                    FallbackAsyncImage(urls: thumbURLs) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        seriesPlaceholder
+                    }
+                } else {
+                    seriesPlaceholder
                 }
             }
             .frame(height: 100)
@@ -81,5 +80,14 @@ private struct SeriesCardView: View {
         }
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var seriesPlaceholder: some View {
+        Color.accentColor.opacity(0.12)
+            .overlay(
+                Image(systemName: "rectangle.stack.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Color.accentColor.opacity(0.5))
+            )
     }
 }
