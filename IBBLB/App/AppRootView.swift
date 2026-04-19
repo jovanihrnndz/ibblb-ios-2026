@@ -5,6 +5,7 @@ enum AppTab: String, Hashable {
     case live
     case events
     case giving
+    case church
 }
 
 struct AppRootView: View {
@@ -102,6 +103,10 @@ struct AppRootView: View {
                 GivingView()
                     .tabItem { Label("Giving", systemImage: "heart") }
                     .tag(AppTab.giving)
+
+                ChurchView()
+                    .tabItem { Label("Iglesia", systemImage: "building.columns") }
+                    .tag(AppTab.church)
                 #else
                 Tab("Sermons", systemImage: "book", value: .sermons) {
                     SermonsView(viewModel: sermonsViewModel, hideTabBar: $hideTabBar, notificationSermonId: $notificationSermonId)
@@ -117,6 +122,10 @@ struct AppRootView: View {
 
                 Tab("Giving", systemImage: "heart", value: .giving) {
                     GivingView()
+                }
+
+                Tab("Iglesia", systemImage: "building.columns", value: .church) {
+                    ChurchView()
                 }
                 #endif
             }
