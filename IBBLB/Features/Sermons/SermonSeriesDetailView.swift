@@ -68,11 +68,12 @@ struct SermonSeriesDetailView: View {
     private func loadSermons() async {
         isLoading = true
         do {
-            sermons = try await apiService.fetchSermons(
+            let fetched = try await apiService.fetchSermons(
                 limit: nil,
                 offset: nil,
                 playlistId: series.id
             )
+            sermons = fetched.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
         } catch {
             // Non-critical — leave list empty
         }
