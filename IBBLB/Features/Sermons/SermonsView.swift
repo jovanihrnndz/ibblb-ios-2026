@@ -8,9 +8,16 @@
 import SwiftUI
 import Observation
 
+private enum SermonsTab: String, CaseIterable {
+    case all    = "Todos"
+    case series = "Series"
+}
+
 struct SermonsView: View {
     @Bindable var viewModel: SermonsViewModel
     @State private var selectedSermon: Sermon?
+    @State private var selectedSeries: SermonsViewModel.SermonSeries?
+    @State private var activeTab: SermonsTab = .all
     @Binding var hideTabBar: Bool
     @Binding var notificationSermonId: String?
     @State private var showNotificationSettings = false
@@ -166,8 +173,28 @@ struct SermonsView: View {
     private var contentView: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Content based on state
-                if viewModel.isLoading && viewModel.sermons.isEmpty {
+                // Segmented control
+                if !isTV {
+                    Picker("Vista", selection: $activeTab) {
+                        ForEach(SermonsTab.allCases, id: \.self) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, useGridLayout ? iPadHorizontalPadding : 12)
+                    .padding(.top, 8)
+                }
+
+                // Content based on tab and state
+                if activeTab == .series {
+                    SermonSeriesListView(viewModel: viewModel)
+                        .navigationDestination(for: SermonsViewModel.SermonSeries.self) { series in
+                            SermonSeriesDetailView(
+                                series: series,
+                                sermons: viewModel.sermons(inSeries: series.id)
+                            )
+                        }
+                } else if viewModel.isLoading && viewModel.sermons.isEmpty {
                     loadingView
                 } else if let error = viewModel.errorMessage {
                     errorView(message: error)
@@ -178,11 +205,11 @@ struct SermonsView: View {
                 }
             }
             .padding(.horizontal, isTV ? 60 : (useGridLayout ? iPadHorizontalPadding : 12))
-            .padding(.top, isTV ? 24 : (useGridLayout ? 60 : 50)) // More top padding on iPad
+            .padding(.top, isTV ? 24 : (useGridLayout ? 60 : 50))
             .padding(.bottom, isTV ? 32 : (useGridLayout ? 24 : 16))
         }
         .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively) // Dismiss keyboard when scrolling
+        .scrollDismissesKeyboard(.interactively)
         .refreshable {
             await viewModel.refresh()
         }

@@ -10,9 +10,9 @@ struct Sermon: Decodable, Identifiable, Hashable {
     let audioUrl: String?
     let tags: [String]?
     let slug: String?
+    let playlistId: String?
+    let playlistName: String?
 
-    // CodingKeys can be omitted since we use .convertFromSnakeCase in APIClient
-    // but kept for explicit mapping or documentation if needed.
     enum CodingKeys: String, CodingKey {
         case id
         case title
@@ -23,6 +23,8 @@ struct Sermon: Decodable, Identifiable, Hashable {
         case audioUrl
         case tags
         case slug
+        case playlistId   = "playlist_id"
+        case playlistName = "playlist_name"
     }
     
     func hash(into hasher: inout Hasher) {

@@ -144,6 +144,17 @@ struct SermonDetailView: View {
             ToolbarItem(placement: .principal) {
                 EmptyView()
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                if let url = shareURL {
+                    ShareLink(
+                        item: url,
+                        subject: Text(sermon.title),
+                        message: Text(sermon.speaker ?? "")
+                    ) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+            }
         }
         .task {
             await loadOutline()
@@ -220,6 +231,19 @@ struct SermonDetailView: View {
 
     private func isCurrentlyPlaying(url: URL) -> Bool {
         audioManager.currentTrack?.audioURL == url && audioManager.isPlaying
+    }
+
+    private var shareURL: URL? {
+        if let rawId = sermon.youtubeVideoId,
+           let videoId = YouTubeVideoIDExtractor.extractVideoID(from: rawId),
+           let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
+            return url
+        }
+        if let slug = sermon.slug,
+           let url = URL(string: "https://ibblb.church/sermons/\(slug)") {
+            return url
+        }
+        return nil
     }
 
     private var audioURL: URL? {

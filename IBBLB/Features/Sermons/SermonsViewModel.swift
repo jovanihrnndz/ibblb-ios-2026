@@ -169,6 +169,37 @@ final class SermonsViewModel {
         }
     }
 
+    // MARK: - Series
+
+    struct SermonSeries: Identifiable, Hashable {
+        let id: String
+        let name: String
+        let sermonCount: Int
+        let thumbnailUrl: String?
+    }
+
+    var seriesList: [SermonSeries] {
+        var seen: [String: (name: String, count: Int, thumbnail: String?)] = [:]
+        for sermon in sermons {
+            guard let pid = sermon.playlistId, !pid.isEmpty else { continue }
+            let name = sermon.playlistName ?? pid
+            if var entry = seen[pid] {
+                entry.count += 1
+                if entry.thumbnail == nil { entry.thumbnail = sermon.thumbnailUrl }
+                seen[pid] = entry
+            } else {
+                seen[pid] = (name: name, count: 1, thumbnail: sermon.thumbnailUrl)
+            }
+        }
+        return seen.map { pid, entry in
+            SermonSeries(id: pid, name: entry.name, sermonCount: entry.count, thumbnailUrl: entry.thumbnail)
+        }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+    }
+
+    func sermons(inSeries playlistId: String) -> [Sermon] {
+        sermons.filter { $0.playlistId == playlistId }
+    }
+
     private func updateSearchSuggestions() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
