@@ -124,7 +124,9 @@ struct SermonCardView: View {
             youtubeVideoId: "dQw4w9WgXcQ",
             audioUrl: nil,
             tags: ["Parables", "Grace"],
-            slug: "prodigal-son-returns"
+            slug: "prodigal-son-returns",
+            playlistId: nil,
+            playlistName: nil
         ))
         .padding()
     }

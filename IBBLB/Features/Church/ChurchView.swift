@@ -106,27 +106,27 @@ struct ChurchView: View {
             VStack(alignment: .leading, spacing: 0) {
                 BeliefRow(
                     title: "La Biblia",
-                    body: "La Biblia es la autoridad final en todos los asuntos de fe y práctica. Usamos la Reina Valera 1960."
+                    text: "La Biblia es la autoridad final en todos los asuntos de fe y práctica. Usamos la Reina Valera 1960."
                 )
                 Divider().padding(.leading, 16)
                 BeliefRow(
                     title: "Dios",
-                    body: "Un Dios eterno manifestado en tres personas — Padre, Hijo y Espíritu Santo."
+                    text: "Un Dios eterno manifestado en tres personas — Padre, Hijo y Espíritu Santo."
                 )
                 Divider().padding(.leading, 16)
                 BeliefRow(
                     title: "Salvación",
-                    body: "La salvación se obtiene únicamente por arrepentimiento y fe en el sacrificio sustitutorio de Jesucristo."
+                    text: "La salvación se obtiene únicamente por arrepentimiento y fe en el sacrificio sustitutorio de Jesucristo."
                 )
                 Divider().padding(.leading, 16)
                 BeliefRow(
                     title: "La Iglesia",
-                    body: "Asambleas locales de creyentes bautizados que se reúnen para adorar, confraternizar y tomar la comunión."
+                    text: "Asambleas locales de creyentes bautizados que se reúnen para adorar, confraternizar y tomar la comunión."
                 )
                 Divider().padding(.leading, 16)
                 BeliefRow(
                     title: "Tiempos Finales",
-                    body: "Creemos en el arrebatamiento pre-tribulacional, el reinado milenial de Cristo y la vida eterna."
+                    text: "Creemos en el arrebatamiento pre-tribulacional, el reinado milenial de Cristo y la vida eterna."
                 )
             }
         }
@@ -217,13 +217,13 @@ private struct ServiceTimeRow: View {
 
 private struct BeliefRow: View {
     let title: String
-    let body: String
+    let text: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-            Text(body)
+            Text(text)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

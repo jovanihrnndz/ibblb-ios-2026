@@ -61,6 +61,7 @@ struct iPadRootView: View {
                 tabButton(tab: .live, title: "Live", icon: "tv")
                 tabButton(tab: .events, title: "Events", icon: "calendar")
                 tabButton(tab: .giving, title: "Giving", icon: "heart")
+                tabButton(tab: .church, title: "Iglesia", icon: "building.columns")
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
@@ -114,6 +115,8 @@ struct iPadRootView: View {
             EventsView()
         case .giving:
             GivingView()
+        case .church:
+            ChurchView()
         }
     }
 }

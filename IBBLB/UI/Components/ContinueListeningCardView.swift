@@ -154,7 +154,9 @@ struct ContinueListeningCardView: View {
             youtubeVideoId: "dQw4w9WgXcQ",
             audioUrl: "https://example.com/audio.mp3",
             tags: nil,
-            slug: nil
+            slug: nil,
+            playlistId: nil,
+            playlistName: nil
         )
         let savedInfo = SavedPlaybackInfo(
             audioURL: "https://example.com/audio.mp3",
@@ -167,7 +169,7 @@ struct ContinueListeningCardView: View {
             savedTime: 1250,
             savedInfo: savedInfo
         )
-        return ContinueListeningCardView(
+        ContinueListeningCardView(
             result: result,
             duration: 3600,
             onCardTap: {},
@@ -188,7 +190,7 @@ struct ContinueListeningCardView: View {
             savedTime: 1250,
             savedInfo: savedInfo
         )
-        return ContinueListeningCardView(
+        ContinueListeningCardView(
             result: result,
             duration: nil,
             onCardTap: nil,

@@ -270,7 +270,9 @@ struct SermonDetailView: View {
                 youtubeVideoId: "dQw4w9WgXcQ",
                 audioUrl: "https://example.com/audio.mp3",
                 tags: ["Parables", "Grace"],
-                slug: "prodigal-son-grace-redemption"
+                slug: "prodigal-son-grace-redemption",
+                playlistId: nil,
+                playlistName: nil
             ))
         }
     }
