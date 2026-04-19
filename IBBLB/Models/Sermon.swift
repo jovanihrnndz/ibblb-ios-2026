@@ -23,8 +23,8 @@ struct Sermon: Decodable, Identifiable, Hashable {
         case audioUrl
         case tags
         case slug
-        case playlistId   = "playlist_id"
-        case playlistName = "playlist_name"
+        case playlistId
+        case playlistName
     }
     
     func hash(into hasher: inout Hasher) {
