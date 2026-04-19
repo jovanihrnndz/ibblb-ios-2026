@@ -76,8 +76,12 @@ struct SermonSeriesDetailView: View {
             sermons = fetched.sorted {
                 let n0 = Self.leadingNumber($0.title)
                 let n1 = Self.leadingNumber($1.title)
-                if let n0, let n1 { return n0 < n1 }
-                return ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture)
+                switch (n0, n1) {
+                case let (a?, b?): return a < b
+                case (_?, nil):   return true
+                case (nil, _?):   return false
+                default:          return ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture)
+                }
             }
         } catch {
             // Non-critical — leave list empty
